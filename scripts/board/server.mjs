@@ -171,13 +171,14 @@ export function startBoardServer({ projectRoot, pluginRoot, port, board = create
       return board.recordSentToQa(id, { note, reviewer, status: qaState.name });
     },
     'POST /api/runs/:id/park': ({ id }) => board.park(id),
-    'POST /api/runs/:id/retest-note': async ({ id }) => ({ note: await board.draftRetestNote(id) }),
+    'POST /api/runs/:id/retest-note': ({ id }) => board.draftRetestNote(id),
+    'POST /api/notes/:id/dismiss': ({ id }) => board.dismissNote(id),
     'POST /api/runs/:id/check': async ({ id }) => ({ woke: (await checkParkedRuns({ board, key: requireLinearKey(), only: id })).length > 0 }),
     'POST /api/runs/:id/pull-request': ({ id }) => board.retryPullRequest(id),
     'POST /api/runs/:id/answer': ({ body, id }) => board.answer(id, body.answer),
     'POST /api/runs/:id/stop': ({ id }) => board.stop(id),
     'POST /api/runs/:id/resume': ({ id }) => board.resume(id),
-    'POST /api/runs/:id/dismiss': ({ id }) => board.dismiss(id),
+    'POST /api/runs/:id/dismiss': ({ id, body }) => board.dismiss(id, { releaseWaiting: body?.releaseWaiting === true }),
   };
 
   const server = createServer(async (request, response) => {

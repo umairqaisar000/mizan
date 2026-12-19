@@ -7,7 +7,7 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { linearKeyFile, openProjects, projectTickets, saveLinearKey, searchTickets, ticketDiscussion } from '../scripts/board/linear.mjs';
 import { createServer as createHttpServer } from 'node:http';
-import { createBoard, failureReason, parseQuestion, runsReadyToStart, sharedFiles, ticketsForPrompt, workerPrompt } from '../scripts/board/runs.mjs';
+import { createBoard, describeToolUse, failureReason, parseQuestion, runsReadyToStart, sharedFiles, ticketsForPrompt, workerPrompt } from '../scripts/board/runs.mjs';
 import { listBaseBranches, preferredBaseBranch } from '../scripts/board/pull-requests.mjs';
 import { checkParkedRuns, hasToken, isAllowedHost, startBoardServer } from '../scripts/board/server.mjs';
 import { copyLocalEnvFiles, findFreePort, installCommandFor } from '../scripts/board/worktrees.mjs';
@@ -164,8 +164,15 @@ test('a batch is planned by the lead, runs in waves in worktrees, and answers ar
   assert.throws(() => board.start(tickets), /already on the board/);
   await waitFor(() => board.snapshot().batches[0].status === 'running', 'the plan');
   assert.match(board.snapshot().notes.map((note) => note.text).join(), /ENG-1 and ENG-2 touch the same code/);
+  const clash = board.snapshot().notes.find((note) => /touch the same code/.test(note.text));
+  assert.ok(clash.id);
+  board.dismissNote(clash.id);
+  assert.equal(board.snapshot().notes.find((note) => note.id === clash.id).dismissed, true);
+  assert.throws(() => board.dismissNote('no-such-note'), /No message with that id/);
   const first = await waitFor(() => board.snapshot().runs.find((run) => run.ticket.identifier === 'ENG-1' && run.status === 'needs-you'), 'the first question', () => JSON.stringify(board.snapshot().runs.map(({ status, error, worktree, activity }) => ({ status, error, worktree, activity }))));
   assert.equal(board.snapshot().runs.find((run) => run.ticket.identifier === 'ENG-2').status, 'waiting');
+  assert.throws(() => board.dismiss(first.id), /ENG-2 is waiting for ENG-1\. Remove ENG-2 first/);
+  assert.ok(board.snapshot().runs.find((run) => run.id === first.id));
   assert.equal(first.model, 'haiku');
   assert.equal(first.branch, 'mizan/eng-1');
   assert.equal(basename(first.worktree), 'ENG-1');
@@ -185,7 +192,7 @@ test('a batch is planned by the lead, runs in waves in worktrees, and answers ar
   assert.match(log, /Board Person/);
   assert.ok(board.snapshot().runs[0].timeline.some((entry) => entry.type === 'decision'));
 
-  board.dismiss(first.id);
+  board.dismiss(first.id, { releaseWaiting: true });
   await waitFor(() => board.snapshot().runs.find((run) => run.ticket.identifier === 'ENG-2')?.status === 'needs-you', 'wave 2 to start');
   board.stopAll();
   git('worktree', 'remove', '--force', first.worktree);
@@ -627,7 +634,7 @@ if (args.includes('--json-schema')) {
   if (schema.required.includes('note')) {
     appendFileSync(process.env.LEAD_NOTES_LOG, process.cwd() + '\\n');
     const heard = ['still not fixed', 'Waiting for', 'Please retest'].filter((text) => prompt.includes(text)).join(' + ');
-    say({ type: 'result', is_error: false, total_cost_usd: 0.1, structured_output: { note: 'Please retest on build 27. Heard: ' + heard } });
+    say({ type: 'result', is_error: false, total_cost_usd: 0.1, structured_output: { ready: !prompt.includes('NOT DEPLOYED'), hold: prompt.includes('NOT DEPLOYED') ? 'The fix is not on staging yet.' : '', note: 'Please retest on build 27. Heard: ' + heard } });
   } else {
     say({ type: 'result', is_error: false, total_cost_usd: 0.1, structured_output: schema.required.includes('tickets') ? plan : { suggestion: '', reason: '', notes: [] } });
   }
@@ -744,19 +751,21 @@ test('asking QA to retest posts the note, moves the ticket to QA, and parks it u
   try {
     const board = createBoard({ projectRoot: shop, pluginRoot, claudeCommand: waitingClaude });
     process.env.LEAD_NOTES_LOG = join(sandbox, 'lead-notes.log');
-    board.start([{ id: 'issue-ENG-32', identifier: 'ENG-32', title: 'Ticket ENG-32', description: '', url: 'https://linear.app/x/ENG-32', team: 'ENG', comments: [{ author: 'Fareena', at: '2026-12-17T10:32:20Z', body: 'still not fixed' }] }], { leadModel: 'opus', workerModel: 'sonnet' });
+    board.start([{ id: 'issue-ENG-32', identifier: 'ENG-32', title: 'Ticket ENG-32', description: 'NOT DEPLOYED', url: 'https://linear.app/x/ENG-32', team: 'ENG', comments: [{ author: 'Fareena', at: '2026-12-17T10:32:20Z', body: 'still not fixed' }] }], { leadModel: 'opus', workerModel: 'sonnet' });
     const run = () => board.snapshot().runs[0];
     await waitFor(() => run()?.status === 'needs-you', 'the question');
     assert.equal(run().retestNote, '');
     const [first, second] = await Promise.all([board.draftRetestNote(run().id), board.draftRetestNote(run().id)]);
-    assert.equal(first, 'Please retest on build 27. Heard: still not fixed');
+    assert.deepEqual(first, { note: 'Please retest on build 27. Heard: still not fixed', hold: 'The fix is not on staging yet.' });
     assert.equal(second, first);
     assert.equal(await board.draftRetestNote(run().id), first);
-    assert.equal(run().retestNote, first);
+    assert.equal(run().retestNote, first.note);
+    assert.equal(run().retestHold, 'The fix is not on staging yet.');
     assert.deepEqual(readFileSync(process.env.LEAD_NOTES_LOG, 'utf8').trim().split('\n'), [realpathSync(run().worktree)]);
     writeFileSync(join(run().worktree, '.mizan', '.local', 'qa-note.md'), 'Worker note: retest on build 28.\n');
     assert.equal(run().retestNote, 'Worker note: retest on build 28.');
-    assert.equal(await board.draftRetestNote(run().id), 'Worker note: retest on build 28.');
+    assert.equal(run().retestHold, '');
+    assert.deepEqual(await board.draftRetestNote(run().id), { note: 'Worker note: retest on build 28.', hold: '' });
 
     board.recordSentToQa(run().id, { note: 'Please retest on build 27.', reviewer: { id: 'u-1', name: 'Fareena' }, status: 'In QA Review' });
     assert.equal(run().status, 'parked');
@@ -777,4 +786,11 @@ test('asking QA to retest posts the note, moves the ticket to QA, and parks it u
     rmSync(sandbox, { recursive: true, force: true });
     rmSync(`${sandbox}.mizan-worktrees`, { recursive: true, force: true });
   }
+});
+
+test('the live activity line says what the worker does and where', () => {
+  assert.equal(describeToolUse({ name: 'Edit', input: { file_path: '/repo/scripts/board/runs.mjs' } }), 'Editing board/runs.mjs');
+  assert.equal(describeToolUse({ name: 'Read', input: { file_path: '/repo/README.md' } }), 'Reading repo/README.md');
+  assert.equal(describeToolUse({ name: 'Grep', input: { pattern: 'parkRun', path: '/repo/scripts/board' } }), 'Searching for parkRun in scripts/board');
+  assert.equal(describeToolUse({ name: 'Bash', input: { description: 'Run the board tests', command: 'npm test' } }), 'Run the board tests');
 });

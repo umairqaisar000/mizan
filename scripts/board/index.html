@@ -39,6 +39,18 @@
   .linked { display: inline-flex; align-items: center; gap: 6px; }
   .linked .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
 
+  .shimmer { background: linear-gradient(90deg, var(--muted) 0%, var(--muted) 40%, #C9CBD1 50%, var(--muted) 60%, var(--muted) 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 2.2s linear infinite; }
+  .shimmer.blue-text { background-image: linear-gradient(90deg, var(--blue) 0%, var(--blue) 40%, #A9B8F5 50%, var(--blue) 60%, var(--blue) 100%); }
+  @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+  @media (prefers-reduced-motion: reduce) { .shimmer { animation: none; color: var(--muted); background: none; } .shimmer.blue-text { color: var(--blue); } }
+  .now { display: inline-flex; align-items: center; gap: 7px; max-width: 46vw; font-size: 12.5px; color: var(--blue); white-space: nowrap; overflow: hidden; }
+  .now[hidden] { display: none; }
+  .now span:last-child { overflow: hidden; text-overflow: ellipsis; }
+  .notice .close-note { margin-left: auto; flex: none; border: 0; background: none; color: inherit; opacity: .6; font-size: 16px; line-height: 1; padding: 2px 4px; }
+  .notice .close-note:hover { opacity: 1; background: none; }
+  .hold { margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: #FFF6E5; color: #8A5300; font-size: 13px; line-height: 1.45; }
+  .hold[hidden] { display: none; }
+  .hold b { display: block; margin-bottom: 2px; }
   .notice { margin: 14px 20px 0; padding: 9px 14px; border-radius: 10px; background: var(--blue-soft); color: #2341C4; font-size: 13px; display: flex; gap: 10px; align-items: center; flex: none; }
 
   .board { flex: 1; display: grid; grid-template-columns: minmax(250px, 1.15fr) repeat(4, minmax(205px, 1fr)); gap: 12px; padding: 14px 20px 20px; overflow-x: auto; min-height: 0; }
@@ -133,7 +145,7 @@
   .progress .bar { height: 4px; border-radius: 3px; background: var(--soft); overflow: hidden; }
   .progress .fill { height: 100%; background: var(--blue); border-radius: 3px; transition: width .4s ease; }
   .progress .label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 5px; }
-  .doing { font-size: 12px; color: var(--muted); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .doing { font-size: 12px; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .lead-note { margin-top: 8px; font-size: 12px; color: var(--amber); background: var(--amber-soft); border-radius: 6px; padding: 5px 8px; }
 
   .ask { border-left: 3px solid var(--amber); }
@@ -190,6 +202,7 @@
 <header>
   <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5 21h14M4 8h16M4 8l-2.5 6a3 3 0 0 0 5 0L4 8M20 8l-2.5 6a3 3 0 0 0 5 0L20 8"/></svg>Mizan</div>
   <span class="project" id="project"></span>
+  <span class="now" id="now" role="status" hidden><span class="live"></span><span class="shimmer blue-text" id="now-text"></span></span>
   <span class="spacer"></span>
   <div class="head-meta"><span id="alerts"></span><span id="spent"></span><span id="linear"></span></div>
 </header>
@@ -251,7 +264,7 @@
 const TOKEN = '__MIZAN_TOKEN__';
 const STEP_NAMES = { investigate: 'Finding the cause', plan: 'Planning', test: 'Writing tests', implement: 'Building', qa: 'Testing in the browser', review: 'Reviewing', document: 'Writing the change note' };
 const KIND = { feature: 'Feature', fix: 'Bug fix', quick: 'Quick change' };
-const ui = { alerted: new Set(), state: null, tickets: [], ticketsLoaded: false, selected: new Map(), open: new Set(), drafts: {}, shown: {} };
+const ui = { alerted: new Set(), closedNotes: new Set(), state: null, tickets: [], ticketsLoaded: false, selected: new Map(), open: new Set(), drafts: {}, shown: {} };
 const $ = (id) => document.getElementById(id);
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = (usd) => `$${(usd ?? 0).toFixed(2)}`;
@@ -490,19 +503,24 @@ async function openQa(runId) {
     <p class="muted">${retest
       ? 'The board posts this as a comment on the ticket, moves the ticket and assigns it, under your name. The ticket then waits, with no worker running, until QA comments or changes its status.'
       : 'The worker found nothing to change. Check its note, edit it if needed, then send. The board posts it as a comment on the ticket, moves the ticket and assigns it, under your name.'}</p>
+    <div class="hold" id="qa-hold" ${retest && run.retestHold ? '' : 'hidden'}><b>QA may not be able to retest yet</b><span id="qa-hold-text">${esc(retest ? run.retestHold : '')}</span></div>
     <div class="qa-form">
-      <label><span class="label-row">Comment for QA<span class="writing" id="qa-writing" ${draft ? 'hidden' : ''}><span class="live"></span>The lead is writing it from the ticket and the code…</span></span><textarea id="qa-note" ${draft ? '' : 'disabled placeholder="Writing the note…"'}>${esc(draft)}</textarea></label>
+      <label><span class="label-row">Comment for QA<span class="writing" id="qa-writing" ${draft ? 'hidden' : ''}><span class="live"></span><span class="shimmer blue-text">The lead is writing it from the ticket and the code…</span></span></span><textarea id="qa-note" ${draft ? '' : 'disabled placeholder="Writing the note…"'}>${esc(draft)}</textarea></label>
       <div class="row">
         <label>Assign to<select id="qa-reviewer">${options(choices.users, choices.defaults.reviewerId, 'Pick a person')}</select></label>
         <label>Move to<select id="qa-state">${options(choices.states, choices.defaults.stateId, 'Pick a status')}</select></label>
       </div>
     </div>`;
   $('panel-foot').innerHTML = `<a href="${esc(run.ticket.url)}" target="_blank" rel="noopener">Open in Linear</a><span class="spacer"></span><button class="primary" id="qa-send" data-action="send-qa" data-run="${run.id}" ${draft ? '' : 'disabled'}>${retest ? 'Send to QA and wait' : 'Send to QA'}</button>`;
+  if (retest && run.retestHold) $('qa-send').textContent = 'Send anyway';
   if (draft) return $('qa-note').focus();
   try {
-    const { note } = await api('POST', `/api/runs/${run.id}/retest-note`);
+    const { note, hold } = await api('POST', `/api/runs/${run.id}/retest-note`);
     if (ui.qa !== runId) return;
     $('qa-note').value = note;
+    $('qa-hold-text').textContent = hold;
+    $('qa-hold').hidden = !hold;
+    if (hold) $('qa-send').textContent = 'Send anyway';
   } catch (error) {
     if (ui.qa !== runId) return;
     toast(`The lead could not write the note: ${error.message}`);
@@ -551,14 +569,14 @@ function renderNext(runs) {
   show('next', [planning.map((batch) => batch.id), stable(waiting), stable(parked), [...ui.open]], () => {
     if (!planning.length && !waiting.length && !parked.length) return empty('Started tickets wait here while the lead plans them.');
     return planning.map((batch) => `<div class="card">
-        <div class="top"><span class="chip blue"><span class="live"></span>Lead is planning</span></div>
+        <div class="top"><span class="chip blue"><span class="live"></span><span class="shimmer blue-text">Lead is planning</span></span></div>
         <div class="title">${batch.tickets.map((ticket) => esc(ticket.identifier)).join(', ')}</div>
         <div class="doing" style="white-space:normal">Reading the code to see how hard each ticket is and which ones overlap.</div>
       </div>`).join('') + waiting.map((run) => {
         const blockers = waitingFor(run);
         return `<div class="card clickable" data-action="toggle" data-run="${run.id}">
           ${cardTop(run)}
-          <div class="meta">${blockers.length ? `<span class="chip">Starts after ${esc(blockers.join(' and '))}</span>` : '<span class="chip blue">Starting</span>'}<span>${KIND[run.kind]}</span></div>
+          <div class="meta">${blockers.length ? `<span class="chip">Starts after ${esc(blockers.join(' and '))}</span>` : '<span class="chip blue">Starting</span>'}<span>${KIND[run.kind]}</span><span class="spacer"></span>${blockers.length ? `<button class="link faint" data-action="dismiss" data-run="${run.id}">Remove</button>` : ''}</div>
           ${details(run)}
         </div>`;
       }).join('') + parked.map((run) => `<div class="card clickable" data-action="toggle" data-run="${run.id}">
@@ -584,7 +602,7 @@ function renderWorking(runs) {
         ${cardTop(run)}
         <div class="progress"><div class="bar"><div class="fill" style="width:${Math.round(((index + 0.5) / phases.length) * 100)}%"></div></div>
         <div class="label"><span>${esc(STEP_NAMES[run.phase] ?? 'Getting started')}</span><span>${index + 1} of ${phases.length}</span></div></div>
-        <div class="doing" data-doing="${run.id}"></div>
+        <div class="doing shimmer" data-doing="${run.id}"></div>
         <div class="meta"><span>${KIND[run.kind]}</span>·<span data-cost="${run.id}"></span><span class="spacer"></span><button data-action="stop" data-run="${run.id}" style="font-size:12px;padding:2px 9px">Stop</button></div>
         ${details(run)}
       </div>`;
@@ -668,6 +686,17 @@ function fillLiveText(runs) {
   }
 }
 
+function renderNow(state) {
+  const working = state.runs.filter((run) => run.status === 'running');
+  const planning = state.batches.filter((batch) => batch.status === 'planning').length;
+  const parts = [];
+  if (working.length === 1) parts.push(`${working[0].ticket.identifier}: ${working[0].activity[0]?.text ?? 'getting started'}`);
+  if (working.length > 1) parts.push(`Working on ${working.map((run) => run.ticket.identifier).join(', ')}`);
+  if (planning) parts.push('lead planning');
+  $('now').hidden = !parts.length;
+  $('now-text').textContent = parts.join(' · ');
+}
+
 function render() {
   const state = ui.state;
   $('project').textContent = state.project.name;
@@ -690,8 +719,9 @@ function render() {
   if (!state.linear.connected) return;
   if (!ui.projectsLoaded) loadProjects();
   if (!ui.ticketsLoaded && !loadTickets.running) loadTickets();
-  const general = state.notes.filter((note) => !note.runId).slice(0, 1);
-  show('notices', general, () => general.map((note) => `<div class="notice">${esc(note.text)}</div>`).join(''));
+  const general = state.notes.filter((note) => !note.runId && !note.dismissed && !ui.closedNotes.has(note.id ?? note.at)).slice(0, 1);
+  show('notices', general, () => general.map((note) => `<div class="notice" role="status"><span>${esc(note.text)}</span><button class="close-note" data-action="dismiss-note" data-note="${esc(note.id ?? '')}" aria-label="Close this message">×</button></div>`).join(''));
+  renderNow(state);
   renderTodo();
   renderNext(state.runs);
   renderWorking(state.runs);
@@ -822,6 +852,12 @@ document.addEventListener('click', (event) => {
   if (action === 'close-panel') return closePanel();
   if (action === 'open-answer') return openAnswer(run);
   if (action === 'open-qa') return openQa(run);
+  if (action === 'dismiss-note') {
+    const note = ui.state.notes.find((candidate) => (candidate.id ?? '') === target.dataset.note && !candidate.runId && !candidate.dismissed);
+    if (note) ui.closedNotes.add(note.id ?? note.at);
+    render();
+    return note?.id ? api('POST', `/api/notes/${note.id}/dismiss`).catch((error) => toast(error.message)) : undefined;
+  }
   if (action === 'park') return act(api('POST', `/api/runs/${run}/park`), 'Parked. It wakes up when the ticket changes');
   if (action === 'check-ticket') return api('POST', `/api/runs/${run}/check`).then((result) => { toast(result.woke ? 'The ticket changed, the worker is back on it' : 'Nothing new on the ticket yet'); refresh(); }, (error) => toast(error.message));
   if (action === 'send-qa') return sendQa(run);
@@ -840,7 +876,14 @@ document.addEventListener('click', (event) => {
     return rerenderCards();
   }
   if (action === 'disconnect') return act(api('DELETE', '/api/linear/key'), 'Linear key removed from this computer');
-  if (['stop', 'resume', 'dismiss'].includes(action)) return act(api('POST', `/api/runs/${run}/${action}`), { stop: 'Stopped', resume: 'Resumed', dismiss: 'Removed' }[action]);
+  if (action === 'dismiss') {
+    return api('POST', `/api/runs/${run}/dismiss`).catch((error) => {
+      if (!/is waiting for|are waiting for/.test(error.message)) throw error;
+      if (!confirm(`${error.message}\n\nRemove it anyway and let the waiting ticket start now?`)) return 'kept';
+      return api('POST', `/api/runs/${run}/dismiss`, { releaseWaiting: true });
+    }).then((result) => { if (result !== 'kept') toast('Removed'); refresh(); }, (error) => toast(error.message));
+  }
+  if (['stop', 'resume'].includes(action)) return act(api('POST', `/api/runs/${run}/${action}`), { stop: 'Stopped', resume: 'Resumed' }[action]);
 });
 
 document.addEventListener('change', (event) => {

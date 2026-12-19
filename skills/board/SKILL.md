@@ -8,8 +8,9 @@ Run `.mizan/.local/mizan board` in the background (it keeps running and opens th
 
 Then tell the user, in a few lines:
 - The first time, the page asks for a Linear personal API key. It is kept in `~/.mizan/linear.json`, readable only by them, and never in the repo.
-- They tick tickets and press Start. The lead plans first and the workers start right after. Models can be changed next to the Start button.
-- Each worker runs in auto mode on its own branch `mizan/<ticket>` in a folder next to the repo, and never commits or pushes. Questions show up under Needs you, with the lead's suggestion. Answers are saved as decisions with their name.
+- They tick tickets and press Start. The lead plans first and the workers start right after. Models and the branch pull requests go into (`dev` by default) sit next to the Start button.
+- Each worker runs in auto mode in its own worktree next to the repo. Questions show up under Needs you, with the lead's suggestion. Answers are saved as decisions with their name.
+- When a ticket is done, the board commits it on its own branch, pushes the branch and opens a pull request into the chosen branch. The Done card links to it. Nothing is ever merged. This needs `gh auth login`.
 - Stopping the board stops its workers. They can resume them from the board later.
 
 Do not start workers yourself from this session.

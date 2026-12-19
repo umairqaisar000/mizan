@@ -4,6 +4,12 @@ import { createServer } from 'node:http';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { currentBranch } from '../lib/git.mjs';
+import { listBaseBranches, preferredBaseBranch } from './pull-requests.mjs';
+
+function baseBranches(projectRoot) {
+  const branches = listBaseBranches(projectRoot);
+  return { branches, base: preferredBaseBranch(projectRoot, branches) };
+}
 import { forgetLinearKey, myOpenTickets, readLinearKey, saveLinearKey, searchTickets, whoAmI } from './linear.mjs';
 import { DEFAULT_LEAD_MODEL, DEFAULT_WORKER_MODEL, createBoard } from './runs.mjs';
 
@@ -47,6 +53,7 @@ export function startBoardServer({ projectRoot, pluginRoot, port, board = create
       linear: { connected: Boolean(viewer), name: viewer?.name ?? null },
       project: { name: basename(projectRoot), branch: currentBranch(projectRoot) },
       defaults: { lead: DEFAULT_LEAD_MODEL, worker: DEFAULT_WORKER_MODEL },
+      git: baseBranches(projectRoot),
       ...board.snapshot(),
     }),
     'POST /api/linear/key': async ({ body }) => {
@@ -67,7 +74,8 @@ export function startBoardServer({ projectRoot, pluginRoot, port, board = create
       const term = url.searchParams.get('q')?.trim();
       return { tickets: term ? await searchTickets(key, term) : await myOpenTickets(key) };
     },
-    'POST /api/start': ({ body }) => board.start(body.tickets, { leadModel: body.leadModel, workerModel: body.workerModel }),
+    'POST /api/start': ({ body }) => board.start(body.tickets, { leadModel: body.leadModel, workerModel: body.workerModel, baseBranch: body.baseBranch }),
+    'POST /api/runs/:id/pull-request': ({ id }) => board.retryPullRequest(id),
     'POST /api/runs/:id/answer': ({ body, id }) => board.answer(id, body.answer),
     'POST /api/runs/:id/stop': ({ id }) => board.stop(id),
     'POST /api/runs/:id/resume': ({ id }) => board.resume(id),

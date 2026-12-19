@@ -74,15 +74,15 @@ The agents and skills drive the CLI at `.mizan/.local/mizan`, which you can also
 
 `/mizan:board` (or `.mizan/.local/mizan board`) opens a local page at http://127.0.0.1:4646/. Tickets move across five lanes as cards:
 
-- **To do.** Your open Linear tickets, with a search. Tick the ones you want and press Start. The lead model (Opus 5.5 by default) and the worker model (Sonnet 5.5 by default, or "Lead picks" per ticket) sit right above the Start button.
-- **Up next.** The lead reads the code first: it picks feature, fix or quick change for each ticket, and holds back a ticket that touches the same code as another until that one is done.
+- **To do.** Your open Linear tickets, with a search. Tick the ones you want and press Start. The lead model (Opus 5.5 by default) and the worker model (Sonnet 5.5 by default, or "Lead picks" per ticket) sit right above the Start button, with the branch pull requests go into (`dev` by default, or any branch on origin). Click a ticket's title to read it in full first.
+- **Up next.** The lead reads the code first: it picks feature, fix or quick change for each ticket, and holds back a ticket that touches the same code as another until that one is done. The held-back ticket then starts from the earlier ticket's branch, so it builds on that work.
 - **Working.** Each card shows the step it is on, what it is doing now, the model and the cost, with a Stop button.
-- **Needs you.** Questions from the workers, with the options, the worker's recommendation and the lead's suggestion. One click answers; your answer is saved as a decision with your name and the card moves back to Working. Stopped or failed cards also land here, with Resume.
-- **Done.** Finished tickets with their branch, ready for you to review.
+- **Needs you.** Questions from the workers. Press Answer to see the options, the worker's recommendation, the lead's suggestion and what the worker has done so far. Your answer is saved as a decision with your name and the card moves back to Working. Stopped or failed cards also land here, with Resume. The tab title counts what is waiting, and "Turn on alerts" adds desktop notifications.
+- **Done.** The board commits the ticket's work on its own branch, pushes that branch and opens a pull request into the branch you picked. The card shows "Review PR" with the link. Nothing is ever merged: merging is yours, after review.
 
 Click any card to see what it decided, its branch and a link to the ticket.
 
-The first time, it asks for a Linear personal API key. It is kept in `~/.mizan/linear.json`, readable only by you, never in the repo. Each worker runs in auto mode on branch `mizan/<ticket>` in its own folder next to the repo, up to four at once, and never commits or pushes. Only your own browser tab can talk to the board. Ctrl+C stops the board and its workers; Resume picks them up again.
+The first time, it asks for a Linear personal API key. It is kept in `~/.mizan/linear.json`, readable only by you, never in the repo. Each worker runs in auto mode in its own git worktree next to the repo, up to four at once, starting from the latest pull request branch on origin. A new worktree gets your local `.env` files (never committed) and its packages installed with your lockfile, and each worker runs the app on its own port, so browser checks never collide. Workers never commit or push themselves; the board does that once, when a ticket is done. Pull requests need the GitHub CLI signed in (`gh auth login`); if it is missing, the Done card says so and has Try again. Only your own browser tab can talk to the board. Ctrl+C stops the board and its workers; Resume picks them up again.
 
 ## Guided and auto mode
 

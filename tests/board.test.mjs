@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { linearKeyFile, saveLinearKey } from '../scripts/board/linear.mjs';
 import { createBoard, failureReason, parseQuestion, runsReadyToStart, sharedFiles } from '../scripts/board/runs.mjs';
+import { listBaseBranches, preferredBaseBranch } from '../scripts/board/pull-requests.mjs';
 import { hasToken, isAllowedHost, startBoardServer } from '../scripts/board/server.mjs';
+import { copyLocalEnvFiles, findFreePort, installCommandFor } from '../scripts/board/worktrees.mjs';
+import { createServer } from 'node:net';
 
 const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const cli = join(pluginRoot, 'scripts', 'mizan.mjs');
@@ -185,4 +188,184 @@ test('a batch is planned by the lead, runs in waves in worktrees, and answers ar
   await waitFor(() => board.snapshot().runs.find((run) => run.ticket.identifier === 'ENG-2')?.status === 'needs-you', 'wave 2 to start');
   board.stopAll();
   git('worktree', 'remove', '--force', first.worktree);
+});
+
+const FINISHING_CLAUDE = `#!/usr/bin/env node
+const { execFileSync } = require('node:child_process');
+const { existsSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
+const args = process.argv.slice(2);
+const say = (value) => process.stdout.write(JSON.stringify(value) + '\\n');
+if (args.includes('--json-schema')) {
+  const schema = JSON.parse(args[args.indexOf('--json-schema') + 1]);
+  const plan = { summary: 'Two tickets on the same file.', tickets: [
+    { identifier: 'ENG-1', kind: 'quick', model: 'sonnet', wave: 1, likelyFiles: ['a.js'], risk: 'low', note: 'First.' },
+    { identifier: 'ENG-2', kind: 'quick', model: 'sonnet', wave: 2, likelyFiles: ['a.js'], risk: 'low', note: 'Second.' },
+  ], conflicts: [{ tickets: ['ENG-1', 'ENG-2'], why: 'Both change a.js.' }] };
+  say({ type: 'result', is_error: false, total_cost_usd: 0.1, structured_output: schema.required.includes('tickets') ? plan : { notes: [] } });
+} else {
+  const ticket = args[1].split(' ')[1];
+  execFileSync(process.execPath, [${JSON.stringify(cli)}, 'task', 'start', ticket.toLowerCase(), '--title', 'Ticket ' + ticket, '--kind', 'quick', '--ticket', ticket, '--auto'], { env: process.env, stdio: 'ignore' });
+  writeFileSync(ticket + '.txt', ticket === 'ENG-2' && existsSync('ENG-1.txt') ? 'built on ENG-1' : 'done');
+  writeFileSync('.mizan/.local/seen.json', JSON.stringify({ port: process.env.PORT, appUrl: readFileSync('.mizan/.local/app-url', 'utf8').trim(), env: existsSync('.env') ? readFileSync('.env', 'utf8') : null }));
+  const active = JSON.parse(readFileSync('.mizan/.local/active.json', 'utf8'));
+  const stateFile = '.mizan/tasks/' + active.taskId + '/state.json';
+  writeFileSync(stateFile, JSON.stringify({ ...JSON.parse(readFileSync(stateFile, 'utf8')), closedAt: new Date().toISOString() }));
+  rmSync('.mizan/.local/active.json');
+  say({ type: 'result', result: 'Done.', total_cost_usd: 0.2 });
+}
+`;
+
+const FAKE_GH = `#!/usr/bin/env node
+const { appendFileSync, existsSync, readFileSync } = require('node:fs');
+const log = process.env.FAKE_GH_LOG;
+appendFileSync(log, JSON.stringify(process.argv.slice(2)) + '\\n');
+const opened = readFileSync(log, 'utf8').trim().split('\\n').length;
+process.stdout.write('https://github.com/example/shop/pull/' + opened + '\\n');
+`;
+
+test('a finished ticket becomes a pull request into the chosen branch, the next ticket builds on it, and nothing is merged', async () => {
+  const sandbox = mkdtempSync(join(tmpdir(), 'mizan-board-pr-'));
+  const origin = join(sandbox, 'origin.git');
+  const shop = join(sandbox, 'shop');
+  const finishingClaude = join(sandbox, 'finishing-claude.cjs');
+  const fakeGh = join(sandbox, 'gh.cjs');
+  writeFileSync(finishingClaude, FINISHING_CLAUDE);
+  writeFileSync(fakeGh, FAKE_GH);
+  chmodSync(finishingClaude, 0o755);
+  chmodSync(fakeGh, 0o755);
+  process.env.FAKE_GH_LOG = join(sandbox, 'gh.log');
+  const inShop = (...args) => execFileSync('git', args, { cwd: shop, encoding: 'utf8' }).trim();
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
+  mkdirSync(shop);
+  inShop('init', '-q', '-b', 'main');
+  inShop('config', 'user.name', 'Board Person');
+  inShop('config', 'user.email', 'board@example.com');
+  writeFileSync(join(shop, 'package.json'), JSON.stringify({ name: 'shop', type: 'module', scripts: { test: 'node --test' } }));
+  writeFileSync(join(shop, '.gitignore'), '.env\n');
+  writeFileSync(join(shop, '.env'), 'SECRET=local-only\n');
+  execFileSync(process.execPath, [cli, 'init'], { cwd: shop, stdio: 'ignore', env: { ...process.env, CLAUDE_PROJECT_DIR: shop } });
+  inShop('add', '-A');
+  inShop('commit', '-q', '-m', 'start');
+  inShop('remote', 'add', 'origin', origin);
+  inShop('push', '-q', 'origin', 'main');
+  inShop('switch', '-q', '-c', 'dev');
+  writeFileSync(join(shop, 'dev-only.txt'), 'only on dev');
+  inShop('add', '-A');
+  inShop('commit', '-q', '-m', 'dev work');
+  inShop('push', '-q', 'origin', 'dev');
+  inShop('switch', '-q', 'main');
+  const devBefore = inShop('rev-parse', 'origin/dev');
+
+  try {
+    assert.deepEqual(listBaseBranches(shop), ['dev', 'main']);
+    assert.equal(preferredBaseBranch(shop, ['dev', 'main']), 'dev');
+    assert.equal(preferredBaseBranch(shop, ['main', 'release']), 'main');
+
+    const board = createBoard({ projectRoot: shop, pluginRoot, claudeCommand: finishingClaude, ghCommand: fakeGh });
+    const tickets = ['ENG-1', 'ENG-2'].map((identifier) => ({ id: identifier, identifier, title: `Ticket ${identifier}`, description: 'Do it.', url: `https://linear.app/x/${identifier}` }));
+    assert.throws(() => board.start(tickets, { baseBranch: 'nope' }), /not a branch on origin/);
+    board.start(tickets, { leadModel: 'opus', workerModel: 'sonnet', baseBranch: 'dev' });
+
+    const runs = () => board.snapshot().runs;
+    const byTicket = (identifier) => runs().find((run) => run.ticket.identifier === identifier);
+    await waitFor(() => byTicket('ENG-2')?.pr?.status === 'open', 'both pull requests', () => JSON.stringify(runs().map(({ ticket, status, error, pr, branch }) => ({ ticket: ticket.identifier, status, error, pr, branch }))));
+
+    const first = byTicket('ENG-1');
+    const second = byTicket('ENG-2');
+    assert.equal(first.status, 'done');
+    for (const run of [first, second]) {
+      const seen = JSON.parse(readFileSync(join(run.worktree, '.mizan', '.local', 'seen.json'), 'utf8'));
+      assert.equal(seen.port, String(run.port));
+      assert.equal(seen.appUrl, `http://localhost:${run.port}`);
+      assert.equal(seen.env, 'SECRET=local-only\n');
+      assert.equal(existsSync(join(run.worktree, 'package-lock.json')), false);
+    }
+    assert.equal(first.pr.url, 'https://github.com/example/shop/pull/1');
+    assert.equal(first.pr.base, 'dev');
+    assert.equal(second.pr.url, 'https://github.com/example/shop/pull/2');
+
+    const calls = readFileSync(process.env.FAKE_GH_LOG, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+    assert.equal(calls.length, 2);
+    for (const [index, run] of [first, second].entries()) {
+      const call = calls[index];
+      assert.deepEqual(call.slice(0, 2), ['pr', 'create']);
+      assert.equal(call[call.indexOf('--base') + 1], 'dev');
+      assert.equal(call[call.indexOf('--head') + 1], run.branch);
+      assert.match(call[call.indexOf('--title') + 1], new RegExp(`^${run.ticket.identifier}: Ticket ${run.ticket.identifier}`));
+      assert.match(execFileSync('git', ['ls-remote', '--heads', origin, run.branch], { encoding: 'utf8' }), new RegExp(run.branch));
+    }
+    const secondBody = calls[1][calls[1].indexOf('--body') + 1];
+    assert.match(secondBody, /Built on ENG-1/);
+    assert.match(secondBody, /pull\/1/);
+
+    const atBranch = (branch, file) => execFileSync('git', ['--git-dir', origin, 'show', `${branch}:${file}`], { encoding: 'utf8' });
+    assert.equal(atBranch(first.branch, 'dev-only.txt'), 'only on dev');
+    assert.equal(atBranch(second.branch, 'ENG-2.txt'), 'built on ENG-1');
+    assert.equal(execFileSync('git', ['--git-dir', origin, 'rev-parse', 'dev'], { encoding: 'utf8' }).trim(), devBefore);
+    assert.throws(() => atBranch(second.branch, '.env'));
+    assert.throws(() => atBranch(second.branch, '.mizan/.local/app-url'));
+    assert.equal(inShop('rev-parse', '--abbrev-ref', 'HEAD'), 'main');
+    board.stopAll();
+  } finally {
+    rmSync(sandbox, { recursive: true, force: true });
+    rmSync(`${sandbox}.mizan-worktrees`, { recursive: true, force: true });
+  }
+});
+
+test('a new worktree gets the local env files, but not examples or files inside ignored folders', () => {
+  const sandbox = mkdtempSync(join(tmpdir(), 'mizan-env-'));
+  const repo = join(sandbox, 'repo');
+  const worktree = join(sandbox, 'worktree');
+  mkdirSync(join(repo, 'apps', 'web'), { recursive: true });
+  mkdirSync(join(repo, 'node_modules', 'pkg'), { recursive: true });
+  mkdirSync(worktree);
+  execFileSync('git', ['init', '-q'], { cwd: repo });
+  writeFileSync(join(repo, '.gitignore'), '.env*\n!.env.example\nnode_modules/\n');
+  writeFileSync(join(repo, '.env'), 'A=1');
+  writeFileSync(join(repo, '.env.local'), 'B=2');
+  writeFileSync(join(repo, '.env.example'), 'A=');
+  writeFileSync(join(repo, 'apps', 'web', '.env'), 'C=3');
+  writeFileSync(join(repo, 'node_modules', 'pkg', '.env'), 'D=4');
+  writeFileSync(join(repo, 'apps', 'web', 'index.js'), 'export {};');
+  execFileSync('git', ['add', '-A'], { cwd: repo });
+  try {
+    assert.deepEqual(copyLocalEnvFiles(repo, worktree), ['.env', '.env.local', 'apps/web/.env']);
+    assert.equal(readFileSync(join(worktree, 'apps', 'web', '.env'), 'utf8'), 'C=3');
+    assert.equal(existsSync(join(worktree, '.env.example')), false);
+    assert.equal(existsSync(join(worktree, 'node_modules')), false);
+  } finally {
+    rmSync(sandbox, { recursive: true, force: true });
+  }
+});
+
+test('packages are installed with the lockfile the project uses, without writing a new lockfile', () => {
+  const sandbox = mkdtempSync(join(tmpdir(), 'mizan-install-'));
+  const use = (...files) => {
+    rmSync(sandbox, { recursive: true, force: true });
+    mkdirSync(sandbox);
+    for (const file of files) writeFileSync(join(sandbox, file), '{}');
+    return installCommandFor(sandbox);
+  };
+  try {
+    assert.equal(use(), null);
+    assert.deepEqual(use('package.json', 'pnpm-lock.yaml'), { command: 'pnpm', args: ['install', '--frozen-lockfile'] });
+    assert.deepEqual(use('package.json', 'yarn.lock'), { command: 'yarn', args: ['install', '--frozen-lockfile'] });
+    assert.deepEqual(use('package.json', 'bun.lock'), { command: 'bun', args: ['install', '--frozen-lockfile'] });
+    assert.deepEqual(use('package.json', 'package-lock.json'), { command: 'npm', args: ['ci', '--no-audit', '--no-fund'] });
+    assert.deepEqual(use('package.json'), { command: 'npm', args: ['install', '--no-package-lock', '--no-audit', '--no-fund'] });
+  } finally {
+    rmSync(sandbox, { recursive: true, force: true });
+  }
+});
+
+test('each worker gets a port that is free and not given to another worker', async () => {
+  const busy = createServer();
+  await new Promise((resolveListen) => busy.listen(0, '127.0.0.1', resolveListen));
+  const taken = busy.address().port;
+  try {
+    const port = await findFreePort({ from: taken, taken: [taken + 1] });
+    assert.equal(port, taken + 2);
+  } finally {
+    busy.close();
+  }
 });

@@ -27,7 +27,7 @@
   input:focus, select:focus { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
   :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
   .muted { color: var(--muted); }
-  .id { font-family: var(--mono); font-size: 11.5px; color: var(--muted); letter-spacing: -.1px; }
+  .id { font-family: var(--mono); font-size: 11.5px; color: var(--muted); letter-spacing: -.1px; white-space: nowrap; }
   .spacer { flex: 1; }
 
   header { display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: var(--card); border-bottom: 1px solid var(--line); flex: none; }
@@ -41,7 +41,7 @@
 
   .notice { margin: 14px 20px 0; padding: 9px 14px; border-radius: 10px; background: var(--blue-soft); color: #2341C4; font-size: 13px; display: flex; gap: 10px; align-items: center; flex: none; }
 
-  .board { flex: 1; display: grid; grid-template-columns: minmax(300px, 1.15fr) repeat(4, minmax(260px, 1fr)); gap: 14px; padding: 14px 20px 20px; overflow-x: auto; min-height: 0; }
+  .board { flex: 1; display: grid; grid-template-columns: minmax(250px, 1.15fr) repeat(4, minmax(205px, 1fr)); gap: 12px; padding: 14px 20px 20px; overflow-x: auto; min-height: 0; }
   .lane { background: var(--lane); border-radius: 14px; display: flex; flex-direction: column; min-height: 0; }
   .lane-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; font-weight: 600; font-size: 13px; }
   .lane-head .marker { width: 8px; height: 8px; border-radius: 50%; }
@@ -95,6 +95,11 @@
   .tray select { width: 100%; min-width: 0; padding: 6px 28px 6px 10px; font-size: 13px; appearance: none; -webkit-appearance: none; cursor: pointer; text-overflow: ellipsis; background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%236B6E76' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center; }
   .tray select:hover { border-color: #CFCDC5; }
   .tray .primary { width: 100%; padding: 9px; font-weight: 600; }
+  .pr-link { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; white-space: nowrap; margin-top: 8px; padding: 8px 11px; border-radius: 8px; background: var(--ink); color: #fff; font-weight: 600; font-size: 13.5px; text-decoration: none; }
+  .pr-link:hover { background: #2C2E33; }
+  .pr-link span { font-weight: 400; font-size: 12px; opacity: .75; }
+  .meta code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pr-error { margin-top: 6px; font-size: 12.5px; color: var(--red); }
   .tray .primary:disabled { background: transparent; color: var(--muted); border: 1.5px dashed #CFCDC5; opacity: 1; font-weight: 500; }
 
   .progress { margin-top: 10px; }
@@ -185,6 +190,7 @@
         <label>Lead<select id="lead-model"></select></label>
         <label>Workers<select id="worker-model"></select></label>
       </div>
+      <label>Pull requests into<select id="base-branch"></select></label>
       <button class="primary" data-action="start" id="start" disabled>Pick tickets to start</button>
     </div>
   </section>
@@ -271,7 +277,7 @@ function waitingFor(run) {
 
 function renderTodo() {
   const busy = new Set([
-    ...ui.state.runs.filter((run) => run.status !== 'done').map((run) => run.ticket.identifier),
+    ...ui.state.runs.map((run) => run.ticket.identifier),
     ...ui.state.batches.filter((batch) => batch.status === 'planning').flatMap((batch) => batch.tickets.map((ticket) => ticket.identifier)),
   ]);
   const visible = ui.tickets.filter((ticket) => !busy.has(ticket.identifier));
@@ -391,7 +397,7 @@ function openTicket(identifier) {
   ui.shown['panel-body'] = null;
   $('panel').setAttribute('aria-label', `Ticket ${identifier}`);
   $('panel-kind').textContent = 'Ticket from Linear';
-  const onBoard = !ui.tickets.some((item) => item.identifier === identifier) || ui.state.runs.some((run) => run.ticket.identifier === identifier && run.status !== 'done');
+  const onBoard = !ui.tickets.some((item) => item.identifier === identifier) || ui.state.runs.some((run) => run.ticket.identifier === identifier);
   const picked = ui.selected.has(identifier);
   $('panel-body').innerHTML = `
     <div class="top"><span class="id">${esc(ticket.identifier)}</span>${ticket.priority && ticket.priority !== 'No priority' ? `<span class="chip">${esc(ticket.priority)}</span>` : ''}${ticket.state ? `<span class="chip">${esc(ticket.state)}</span>` : ''}${(ticket.labels ?? []).map((label) => `<span class="chip blue">${esc(label)}</span>`).join('')}</div>
@@ -482,12 +488,34 @@ function renderNeeds(runs) {
   $('needs-lane').classList.toggle('attention', count > 0);
 }
 
+function pullRequestChip(run) {
+  const status = run.pr?.status;
+  if (status === 'open') return '';
+  if (status === 'failed') return '<span class="chip red">No pull request</span>';
+  if (status === 'no-changes') return '<span class="chip">No changes</span>';
+  if (status) return '<span class="chip">Opening PR</span>';
+  return '<span class="chip green">Ready to review</span>';
+}
+
+function pullRequestLine(run) {
+  const pr = run.pr;
+  if (!pr) return '';
+  if (pr.status === 'open') {
+    const number = pr.url.match(/\/pull\/(\d+)/)?.[1];
+    return `<a class="pr-link" href="${esc(pr.url)}" target="_blank" rel="noopener">Review PR${number ? ` #${number}` : ''}<span>into ${esc(pr.base)}</span></a>`;
+  }
+  if (pr.status === 'failed') return `<div class="pr-error">${esc(pr.error)}</div><div class="actions"><button data-action="retry-pr" data-run="${run.id}">Try again</button></div>`;
+  if (pr.status === 'no-changes') return '<div class="muted" style="font-size:12.5px;margin-top:6px">No code changed, so there is no pull request.</div>';
+  return `<div class="thinking" style="margin-top:6px">Opening the pull request into ${esc(pr.base)}…</div>`;
+}
+
 function renderDone(runs) {
   const done = runs.filter((run) => run.status === 'done');
   show('done', [stable(done), [...ui.open]], () => {
     if (!done.length) return empty('Finished tickets land here, ready for you to review.');
     return done.map((run) => `<div class="card clickable" data-action="toggle" data-run="${run.id}">
-      ${cardTop(run, '<span class="chip green">Ready to review</span>')}
+      ${cardTop(run, pullRequestChip(run))}
+      ${pullRequestLine(run)}
       <div class="meta"><code class="id">${esc(run.branch)}</code><span class="spacer"></span><span data-cost="${run.id}"></span></div>
       ${leadNote(run)}${details(run)}
       ${ui.open.has(run.id) ? `<div class="actions"><button class="link" data-action="dismiss" data-run="${run.id}">Remove from board</button></div>` : ''}
@@ -514,6 +542,12 @@ function render() {
     const options = (selected) => Object.entries(state.models).map(([id, label]) => `<option value="${id}" ${id === selected ? 'selected' : ''}>${esc(label)}</option>`).join('');
     $('lead-model').innerHTML = options(state.defaults.lead);
     $('worker-model').innerHTML = options(state.defaults.worker) + '<option value="lead">Lead picks</option>';
+  }
+  if (!$('base-branch').options.length) {
+    const { branches, base } = state.git;
+    $('base-branch').innerHTML = branches.length
+      ? branches.map((branch) => `<option value="${esc(branch)}" ${branch === base ? 'selected' : ''}>${esc(branch)}</option>`).join('')
+      : '<option value="">No branches on origin</option>';
   }
   $('connect').classList.toggle('hidden', state.linear.connected);
   $('app').classList.toggle('hidden', !state.linear.connected);
@@ -608,6 +642,7 @@ function rerenderCards() {
 }
 
 document.addEventListener('click', (event) => {
+  if (event.target.closest('a[href]')) return;
   const target = event.target.closest('[data-action]');
   if (!target) return;
   const { action, run } = target.dataset;
@@ -616,7 +651,7 @@ document.addEventListener('click', (event) => {
     const tickets = [...ui.selected.values()];
     ui.selected.clear();
     renderTodo();
-    return act(api('POST', '/api/start', { tickets, leadModel: $('lead-model').value, workerModel: $('worker-model').value }), `Started ${plural(tickets.length, 'ticket')}`);
+    return act(api('POST', '/api/start', { tickets, leadModel: $('lead-model').value, workerModel: $('worker-model').value, baseBranch: $('base-branch').value }), `Started ${plural(tickets.length, 'ticket')}`);
   }
   if (action === 'view-ticket') {
     if (event.target.matches('input[type=checkbox]')) return;
@@ -624,6 +659,7 @@ document.addEventListener('click', (event) => {
   }
   if (action === 'close-panel') return closePanel();
   if (action === 'open-answer') return openAnswer(run);
+  if (action === 'retry-pr') return act(api('POST', `/api/runs/${run}/pull-request`), 'Trying again');
   if (action === 'enable-alerts') return Notification.requestPermission().then(() => render());
   if (action === 'pick-from-panel') {
     const id = target.dataset.ticketId;

@@ -8,6 +8,7 @@ Run `.mizan/.local/mizan board` in the background (it keeps running and opens th
 
 Then tell the user, in a few lines:
 - The first time, the page asks for a Linear personal API key. It is kept in `~/.mizan/linear.json`, readable only by them, and never in the repo.
+- The lead and every worker see each ticket's comments, attachments and parent ticket, and each worker reads the ticket in Linear before planning.
 - To do shows their open tickets, or every open ticket in one Linear project picked at the top. They tick tickets and press Start. The lead plans first and the workers start right after. Models and the branch pull requests go into (`dev` by default) sit next to the Start button.
 - Each worker runs in auto mode in its own worktree next to the repo. Questions show up under Needs you, with the lead's suggestion. Answers are saved as decisions with their name.
 - When a ticket is done, the board commits it on its own branch, pushes the branch and opens a pull request into the chosen branch. The Done card links to it. Nothing is ever merged. This needs `gh auth login`.

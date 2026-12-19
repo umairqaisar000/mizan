@@ -10,7 +10,7 @@ function baseBranches(projectRoot) {
   const branches = listBaseBranches(projectRoot);
   return { branches, base: preferredBaseBranch(projectRoot, branches) };
 }
-import { forgetLinearKey, myOpenTickets, openProjects, projectTickets, readLinearKey, saveLinearKey, searchTickets, whoAmI } from './linear.mjs';
+import { forgetLinearKey, myOpenTickets, openProjects, projectTickets, readLinearKey, saveLinearKey, searchTickets, ticketDiscussion, whoAmI } from './linear.mjs';
 import { DEFAULT_LEAD_MODEL, DEFAULT_WORKER_MODEL, createBoard } from './runs.mjs';
 
 const PAGE = join(dirname(fileURLToPath(import.meta.url)), 'index.html');
@@ -48,6 +48,18 @@ export function startBoardServer({ projectRoot, pluginRoot, port, board = create
   };
   refreshViewer();
 
+  const withDiscussion = async (tickets) => {
+    const key = readLinearKey();
+    if (!key || !Array.isArray(tickets)) return tickets;
+    return Promise.all(tickets.map(async (ticket) => {
+      try {
+        return { ...ticket, ...await ticketDiscussion(key, ticket.id) };
+      } catch (error) {
+        throw new Error(`Could not read the comments on ${ticket.identifier} from Linear: ${error.message}`);
+      }
+    }));
+  };
+
   const routes = {
     'GET /api/state': () => ({
       linear: { connected: Boolean(viewer), name: viewer?.name ?? null },
@@ -81,7 +93,7 @@ export function startBoardServer({ projectRoot, pluginRoot, port, board = create
       if (!key) throw new Error('Connect Linear first.');
       return { projects: await openProjects(key) };
     },
-    'POST /api/start': ({ body }) => board.start(body.tickets, { leadModel: body.leadModel, workerModel: body.workerModel, baseBranch: body.baseBranch }),
+    'POST /api/start': async ({ body }) => board.start(await withDiscussion(body.tickets), { leadModel: body.leadModel, workerModel: body.workerModel, baseBranch: body.baseBranch }),
     'POST /api/runs/:id/pull-request': ({ id }) => board.retryPullRequest(id),
     'POST /api/runs/:id/answer': ({ body, id }) => board.answer(id, body.answer),
     'POST /api/runs/:id/stop': ({ id }) => board.stop(id),

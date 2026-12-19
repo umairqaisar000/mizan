@@ -86,3 +86,15 @@ export async function projectTickets(key, projectId) {
   const data = await linearQuery(key, `query ProjectIssues($filter: IssueFilter) { issues(first: 100, orderBy: updatedAt, filter: $filter) { nodes { ${ISSUE_FIELDS} } } }`, { filter: { ...OPEN_STATES, ...inProject(projectId) } });
   return data.issues.nodes.map(toTicket);
 }
+
+export async function ticketDiscussion(key, issueId) {
+  const data = await linearQuery(key, 'query Discussion($id: String!) { issue(id: $id) { comments(first: 100) { nodes { body createdAt user { name } botActor { name } } } attachments(first: 50) { nodes { title url } } parent { identifier title } } }', { id: issueId });
+  const issue = data.issue;
+  return {
+    comments: issue.comments.nodes
+      .map((comment) => ({ author: comment.user?.name ?? comment.botActor?.name ?? 'Someone', at: comment.createdAt, body: comment.body ?? '' }))
+      .sort((a, b) => a.at.localeCompare(b.at)),
+    attachments: issue.attachments.nodes.map(({ title, url }) => ({ title, url })),
+    parent: issue.parent ? { identifier: issue.parent.identifier, title: issue.parent.title } : null,
+  };
+}

@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { linearKeyFile, openProjects, projectTickets, saveLinearKey, searchTickets } from '../scripts/board/linear.mjs';
+import { linearKeyFile, openProjects, projectTickets, saveLinearKey, searchTickets, ticketDiscussion } from '../scripts/board/linear.mjs';
 import { createServer as createHttpServer } from 'node:http';
-import { createBoard, failureReason, parseQuestion, runsReadyToStart, sharedFiles } from '../scripts/board/runs.mjs';
+import { createBoard, failureReason, parseQuestion, runsReadyToStart, sharedFiles, ticketsForPrompt, workerPrompt } from '../scripts/board/runs.mjs';
 import { listBaseBranches, preferredBaseBranch } from '../scripts/board/pull-requests.mjs';
 import { hasToken, isAllowedHost, startBoardServer } from '../scripts/board/server.mjs';
 import { copyLocalEnvFiles, findFreePort, installCommandFor } from '../scripts/board/worktrees.mjs';
@@ -404,6 +404,43 @@ test('tickets can be listed by Linear project: open projects only, every open ti
     assert.deepEqual(asked[2].variables.filter.project, { id: { eq: 'p1' } });
     assert.equal(asked[2].variables.term, 'totals');
     assert.ok(asked.every((call) => call.key === 'lin_key'));
+  } finally {
+    delete process.env.MIZAN_LINEAR_API;
+    linear.close();
+  }
+});
+
+test('the lead and the workers see the comments, attachments and parent ticket, oldest comment first', async () => {
+  const linear = createHttpServer((request, response) => {
+    let body = '';
+    request.on('data', (chunk) => { body += chunk; });
+    request.on('end', () => {
+      const { variables } = JSON.parse(body);
+      assert.equal(variables.id, 'issue-7');
+      response.setHeader('content-type', 'application/json');
+      response.end(JSON.stringify({ data: { issue: {
+        comments: { nodes: [
+          { body: 'Decided: keep the old title when unescaping fails.', createdAt: '2026-12-02T10:00:00Z', user: { name: 'Bilal' } },
+          { body: 'Seen on staging too.', createdAt: '2026-12-01T10:00:00Z', user: null, botActor: { name: 'Linear' } },
+        ] },
+        attachments: { nodes: [{ title: 'Screenshot of the panel', url: 'https://uploads.linear.app/shot.png' }] },
+        parent: { identifier: 'ENG-1', title: 'Web search polish' },
+      } } }));
+    });
+  });
+  await new Promise((resolveListen) => linear.listen(0, '127.0.0.1', resolveListen));
+  process.env.MIZAN_LINEAR_API = `http://127.0.0.1:${linear.address().port}/graphql`;
+  try {
+    const discussion = await ticketDiscussion('lin_key', 'issue-7');
+    assert.deepEqual(discussion.comments.map((comment) => comment.author), ['Linear', 'Bilal']);
+    const ticket = { identifier: 'ENG-7', title: 'Titles show HTML codes', description: 'Fix it.', url: 'https://linear.app/x/ENG-7', ...discussion };
+    for (const prompt of [workerPrompt({ kind: 'fix', ticket }), ticketsForPrompt([ticket])]) {
+      assert.match(prompt, /Bilal \(2026-12-02\): Decided: keep the old title when unescaping fails\./);
+      assert.match(prompt, /Screenshot of the panel: https:\/\/uploads\.linear\.app\/shot\.png/);
+      assert.match(prompt, /Parent ticket: ENG-1 Web search polish/);
+      assert.ok(prompt.indexOf('Seen on staging') < prompt.indexOf('Decided'));
+    }
+    assert.match(workerPrompt({ kind: 'fix', ticket }), /Read the ticket in Linear too/);
   } finally {
     delete process.env.MIZAN_LINEAR_API;
     linear.close();

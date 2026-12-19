@@ -120,3 +120,13 @@ test('the personal data check catches real details and ignores ordinary numbers'
   assert.deepEqual(findPersonalData(['Call 0551234567']), ['phone number']);
   assert.deepEqual(findPersonalData(['Updated 2026-11-12T00:46:51.669Z', 'total 1000000000 cents', 'port 5173', 'commit 16feb98']), []);
 });
+
+test('a board worker always gathers context from Linear, even when the project has it off', () => {
+  setContextSources({ tracker: false, granola: false, gmail: false });
+  const result = spawnSync('node', [join(pluginRoot, 'scripts', 'mizan.mjs'), 'task', 'start', 'board-ticket', '--title', 'Board ticket'], { cwd: projectRoot, env: { ...environment, MIZAN_CONTEXT_SOURCES: 'linear' }, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Gather context first \(read only, linear\)/);
+  const state = JSON.parse(readFileSync(join(projectRoot, '.mizan/tasks', activeTaskId(), 'state.json'), 'utf8'));
+  assert.deepEqual(state.contextSources, ['linear']);
+  runCli('task', 'clear');
+});

@@ -115,7 +115,18 @@ export function describeToolUse({ name, input = {} }) {
   return name;
 }
 
-function workerPrompt(run) {
+const DISCUSSION_LIMIT = 12_000;
+
+function discussionText(ticket) {
+  const parts = [];
+  if (ticket.parent) parts.push(`Parent ticket: ${ticket.parent.identifier} ${ticket.parent.title}`);
+  if (ticket.attachments?.length) parts.push(['Attachments:', ...ticket.attachments.map((attachment) => `- ${attachment.title}: ${attachment.url}`)].join('\n'));
+  if (ticket.comments?.length) parts.push(['Comments, oldest first:', ...ticket.comments.map((comment) => `- ${comment.author} (${comment.at.slice(0, 10)}): ${comment.body}`)].join('\n'));
+  const text = parts.join('\n\n');
+  return text.length > DISCUSSION_LIMIT ? `${text.slice(0, DISCUSSION_LIMIT)}\n(cut here, read the rest in Linear)` : text;
+}
+
+export function workerPrompt(run) {
   return [
     `/mizan:${SKILL_FOR_KIND[run.kind]} ${run.ticket.identifier} ${run.ticket.title} --auto`,
     '',
@@ -124,13 +135,15 @@ function workerPrompt(run) {
     run.ticket.title,
     '',
     run.ticket.description || '(no description)',
+    discussionText(run.ticket) ? `\n${discussionText(run.ticket)}` : '',
     '</ticket>',
+    'Read the ticket in Linear too, with its comments, images, attachments and linked tickets, before you plan. Decisions made in the comments are settled.',
     run.note ? `\nNote from the lead: ${run.note}` : '',
   ].join('\n');
 }
 
-function ticketsForPrompt(tickets) {
-  return tickets.map((ticket) => `<ticket id="${ticket.identifier}">\n${ticket.title}\n\n${(ticket.description || '').slice(0, 4000)}\n</ticket>`).join('\n\n');
+export function ticketsForPrompt(tickets) {
+  return tickets.map((ticket) => `<ticket id="${ticket.identifier}">\n${ticket.title}\n\n${(ticket.description || '').slice(0, 4000)}${discussionText(ticket) ? `\n\n${discussionText(ticket)}` : ''}\n</ticket>`).join('\n\n');
 }
 
 export function createBoard({ projectRoot, pluginRoot, claudeCommand = process.env.MIZAN_CLAUDE ?? 'claude', ghCommand = process.env.MIZAN_GH ?? 'gh' }) {
@@ -232,7 +245,8 @@ export function createBoard({ projectRoot, pluginRoot, claudeCommand = process.e
     const sessionArguments = run.sessionId ? ['--resume', run.sessionId] : ['--session-id', (run.sessionId = randomUUID())];
     const prompt = message ?? workerPrompt(run);
     const portEnvironment = run.port ? { PORT: String(run.port) } : {};
-    const child = spawn(claudeCommand, ['-p', prompt, ...sessionArguments, '--model', run.model, '--permission-mode', 'auto', '--output-format', 'stream-json', '--verbose', '--append-system-prompt', WORKER_RULES], { cwd: run.worktree, env: { ...process.env, ...portEnvironment, CLAUDE_PROJECT_DIR: run.worktree }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const contextEnvironment = { MIZAN_CONTEXT_SOURCES: 'linear' };
+    const child = spawn(claudeCommand, ['-p', prompt, ...sessionArguments, '--model', run.model, '--permission-mode', 'auto', '--output-format', 'stream-json', '--verbose', '--append-system-prompt', WORKER_RULES], { cwd: run.worktree, env: { ...process.env, ...portEnvironment, ...contextEnvironment, CLAUDE_PROJECT_DIR: run.worktree }, stdio: ['ignore', 'pipe', 'pipe'] });
     processes.set(run.id, child);
     Object.assign(run, { status: 'running', question: null, startedAt: run.startedAt ?? new Date().toISOString() });
     let buffered = '';

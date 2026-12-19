@@ -10,7 +10,7 @@ function baseBranches(projectRoot) {
   const branches = listBaseBranches(projectRoot);
   return { branches, base: preferredBaseBranch(projectRoot, branches) };
 }
-import { forgetLinearKey, myOpenTickets, openProjects, projectTickets, qaChoices, readBoardSettings, readLinearKey, saveBoardSettings, saveLinearKey, searchTickets, sendToQa, ticketDiscussion, whoAmI } from './linear.mjs';
+import { forgetLinearKey, ticketActivity, myOpenTickets, openProjects, projectTickets, qaChoices, readBoardSettings, readLinearKey, saveBoardSettings, saveLinearKey, searchTickets, sendToQa, ticketDiscussion, whoAmI } from './linear.mjs';
 import { DEFAULT_LEAD_MODEL, DEFAULT_WORKER_MODEL, createBoard } from './runs.mjs';
 
 const PAGE = join(dirname(fileURLToPath(import.meta.url)), 'index.html');
@@ -37,6 +37,30 @@ function readBody(request) {
       try { resolve(body ? JSON.parse(body) : {}); } catch { reject(new Error('Send JSON.')); }
     });
   });
+}
+
+const PARKED_CHECK_MS = 2 * 60_000;
+
+export async function checkParkedRuns({ board, key, only }) {
+  const woke = [];
+  const parked = board.snapshot().runs.filter((run) => run.status === 'parked' && (!only || run.id === only));
+  for (const run of parked) {
+    const activity = await ticketActivity(key, run.ticket.id);
+    const seen = run.linearSeen ?? {};
+    const after = seen.commentAt && seen.commentAt > run.parked.since ? seen.commentAt : run.parked.since;
+    const fresh = activity.comments.filter((comment) => comment.at > after);
+    const stateChanged = Boolean(seen.state) && activity.state !== seen.state;
+    const latest = activity.comments.at(-1)?.at;
+    board.noteLinearSeen(run.id, { state: activity.state, commentAt: latest && latest > (seen.commentAt ?? '') ? latest : seen.commentAt ?? null });
+    if (!fresh.length && !stateChanged) continue;
+    const update = [
+      stateChanged ? `Status changed from ${seen.state} to ${activity.state}.` : `Status: ${activity.state}.`,
+      ...fresh.map((comment) => `- ${comment.author} (${comment.at.slice(0, 10)}): ${comment.body}`),
+    ].join('\n');
+    board.wake(run.id, update);
+    woke.push(run.ticket.identifier);
+  }
+  return woke;
 }
 
 const IMAGE_LIMIT_BYTES = 20 * 1024 * 1024;
@@ -145,6 +169,8 @@ export function startBoardServer({ projectRoot, pluginRoot, port, board = create
       saveBoardSettings({ qaReviewerId: reviewer.id, qaStatusName: qaState.name });
       return board.recordSentToQa(id, { note, reviewer, status: qaState.name });
     },
+    'POST /api/runs/:id/park': ({ id }) => board.park(id),
+    'POST /api/runs/:id/check': async ({ id }) => ({ woke: (await checkParkedRuns({ board, key: requireLinearKey(), only: id })).length > 0 }),
     'POST /api/runs/:id/pull-request': ({ id }) => board.retryPullRequest(id),
     'POST /api/runs/:id/answer': ({ body, id }) => board.answer(id, body.answer),
     'POST /api/runs/:id/stop': ({ id }) => board.stop(id),
@@ -183,7 +209,14 @@ export function startBoardServer({ projectRoot, pluginRoot, port, board = create
     }
   });
 
+  const watcher = setInterval(() => {
+    const key = readLinearKey();
+    if (key) checkParkedRuns({ board, key }).catch(() => {});
+  }, PARKED_CHECK_MS);
+  watcher.unref();
+
   const stop = () => {
+    clearInterval(watcher);
     board.stopAll();
     server.close();
   };

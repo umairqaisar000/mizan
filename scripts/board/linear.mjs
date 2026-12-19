@@ -130,3 +130,13 @@ export async function sendToQa(key, { issueId, body, stateId, assigneeId }) {
   const moved = await linearQuery(key, 'mutation QaMove($issueId: String!, $input: IssueUpdateInput!) { issueUpdate(id: $issueId, input: $input) { success } }', { issueId, input: { stateId, assigneeId } });
   if (!moved.issueUpdate?.success) throw new Error('The comment was posted, but Linear did not change the status or the reviewer.');
 }
+
+export async function ticketActivity(key, issueId) {
+  const data = await linearQuery(key, 'query Activity($id: String!) { issue(id: $id) { state { name } comments(first: 100) { nodes { body createdAt user { name } botActor { name } } } } }', { id: issueId });
+  return {
+    state: data.issue.state?.name ?? null,
+    comments: data.issue.comments.nodes
+      .map((comment) => ({ author: comment.user?.name ?? comment.botActor?.name ?? 'Someone', at: comment.createdAt, body: comment.body ?? '' }))
+      .sort((a, b) => a.at.localeCompare(b.at)),
+  };
+}

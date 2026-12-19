@@ -105,6 +105,11 @@
   .pr-link span { font-weight: 400; font-size: 12px; opacity: .75; }
   .meta code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .qa-button { width: 100%; border: 0; cursor: pointer; text-align: left; font: inherit; font-weight: 600; font-size: 13.5px; }
+  .park-offer { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 10px; font-size: 13px; }
+  .park-offer div { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+  .park-offer span { color: var(--muted); }
+  .park-offer button { flex: none; }
+  .parked-reason { margin-top: 6px; font-size: 13px; line-height: 1.45; }
   .qa-sent { margin-top: 8px; font-size: 12.5px; color: var(--muted); }
   .qa-form label { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; font-size: 12.5px; color: var(--muted); }
   .qa-form textarea { resize: vertical; min-height: 180px; font: inherit; font-size: 14px; line-height: 1.5; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); }
@@ -389,6 +394,7 @@ function answerBody(run) {
     <div class="muted" style="margin-top:6px">${esc(run.ticket.title)}</div>
     <h2 class="panel-title">${esc(question.question || question.text)}</h2>
     ${choices ? `<h4 class="section">Pick an answer</h4>${choices}` : '<p class="muted">The worker gave no options. Write your answer below.</p>'}
+    <div class="park-offer"><div><b>Waiting on someone else?</b><span>Park it. No worker runs until the Linear ticket gets a new comment or changes status, then it picks up from there.</span></div><button data-action="park" data-run="${run.id}">Wait for the ticket</button></div>
     ${question.lead ? '' : '<div class="thinking">The lead is looking at this…</div>'}
     ${leadNote(run)}
     <h4 class="section">What it has done so far</h4>
@@ -513,8 +519,9 @@ function closePanel() {
 function renderNext(runs) {
   const planning = ui.state.batches.filter((batch) => batch.status === 'planning');
   const waiting = runs.filter((run) => run.status === 'waiting');
-  show('next', [planning.map((batch) => batch.id), stable(waiting), [...ui.open]], () => {
-    if (!planning.length && !waiting.length) return empty('Started tickets wait here while the lead plans them.');
+  const parked = runs.filter((run) => run.status === 'parked');
+  show('next', [planning.map((batch) => batch.id), stable(waiting), stable(parked), [...ui.open]], () => {
+    if (!planning.length && !waiting.length && !parked.length) return empty('Started tickets wait here while the lead plans them.');
     return planning.map((batch) => `<div class="card">
         <div class="top"><span class="chip blue"><span class="live"></span>Lead is planning</span></div>
         <div class="title">${batch.tickets.map((ticket) => esc(ticket.identifier)).join(', ')}</div>
@@ -526,9 +533,15 @@ function renderNext(runs) {
           <div class="meta">${blockers.length ? `<span class="chip">Starts after ${esc(blockers.join(' and '))}</span>` : '<span class="chip blue">Starting</span>'}<span>${KIND[run.kind]}</span></div>
           ${details(run)}
         </div>`;
-      }).join('');
+      }).join('') + parked.map((run) => `<div class="card clickable" data-action="toggle" data-run="${run.id}">
+        ${cardTop(run, '<span class="chip">Parked</span>')}
+        <div class="parked-reason">${esc(run.parked.reason.replace(/^\s*waiting for:\s*/i, 'Waiting for '))}</div>
+        <div class="meta"><span>Wakes up when the Linear ticket gets a comment or changes status.</span></div>
+        <div class="actions"><button data-action="check-ticket" data-run="${run.id}">Check Linear now</button><button class="link" data-action="dismiss" data-run="${run.id}">Remove</button></div>
+        ${details(run)}
+      </div>`).join('');
   });
-  $('next-count').textContent = planning.reduce((sum, batch) => sum + batch.tickets.length, 0) + waiting.length || '';
+  $('next-count').textContent = planning.reduce((sum, batch) => sum + batch.tickets.length, 0) + waiting.length + parked.length || '';
 }
 
 function renderWorking(runs) {
@@ -780,6 +793,8 @@ document.addEventListener('click', (event) => {
   if (action === 'close-panel') return closePanel();
   if (action === 'open-answer') return openAnswer(run);
   if (action === 'open-qa') return openQa(run);
+  if (action === 'park') return act(api('POST', `/api/runs/${run}/park`), 'Parked. It wakes up when the ticket changes');
+  if (action === 'check-ticket') return api('POST', `/api/runs/${run}/check`).then((result) => { toast(result.woke ? 'The ticket changed, the worker is back on it' : 'Nothing new on the ticket yet'); refresh(); }, (error) => toast(error.message));
   if (action === 'send-qa') return sendQa(run);
   if (action === 'retry-pr') return act(api('POST', `/api/runs/${run}/pull-request`), 'Trying again');
   if (action === 'enable-alerts') return Notification.requestPermission().then(() => render());

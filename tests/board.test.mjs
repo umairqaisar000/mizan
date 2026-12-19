@@ -9,7 +9,7 @@ import { linearKeyFile, openProjects, projectTickets, saveLinearKey, searchTicke
 import { createServer as createHttpServer } from 'node:http';
 import { createBoard, failureReason, parseQuestion, runsReadyToStart, sharedFiles, ticketsForPrompt, workerPrompt } from '../scripts/board/runs.mjs';
 import { listBaseBranches, preferredBaseBranch } from '../scripts/board/pull-requests.mjs';
-import { hasToken, isAllowedHost, startBoardServer } from '../scripts/board/server.mjs';
+import { checkParkedRuns, hasToken, isAllowedHost, startBoardServer } from '../scripts/board/server.mjs';
 import { copyLocalEnvFiles, findFreePort, installCommandFor } from '../scripts/board/worktrees.mjs';
 import { createServer } from 'node:net';
 
@@ -602,5 +602,102 @@ test('sending to QA posts the reviewed note, sets the status and the reviewer in
     rmSync(join(home, 'board.json'), { force: true });
     stop();
     linear.close();
+  }
+});
+
+const WAITING_CLAUDE = `#!/usr/bin/env node
+const { execFileSync } = require('node:child_process');
+const { appendFileSync } = require('node:fs');
+const args = process.argv.slice(2);
+const say = (value) => process.stdout.write(JSON.stringify(value) + '\\n');
+if (args.includes('--json-schema')) {
+  const schema = JSON.parse(args[args.indexOf('--json-schema') + 1]);
+  const plan = { summary: 'Two tickets.', tickets: [
+    { identifier: 'ENG-31', kind: 'fix', model: 'sonnet', wave: 1, likelyFiles: ['a.js'], risk: 'low', note: '' },
+    { identifier: 'ENG-32', kind: 'fix', model: 'sonnet', wave: 1, likelyFiles: ['b.js'], risk: 'low', note: '' },
+  ], conflicts: [] };
+  say({ type: 'result', is_error: false, total_cost_usd: 0.1, structured_output: schema.required.includes('tickets') ? plan : { suggestion: '', reason: '', notes: [] } });
+} else {
+  const cli = ${JSON.stringify(cli)};
+  const run = (...cliArgs) => execFileSync(process.execPath, [cli, ...cliArgs], { env: process.env, stdio: 'ignore' });
+  const prompt = args[1];
+  if (args.includes('--session-id')) {
+    const ticket = prompt.split(' ')[1];
+    run('task', 'start', ticket.toLowerCase(), '--title', 'Ticket ' + ticket, '--kind', 'fix', '--ticket', ticket, '--auto');
+    run('task', 'block', ticket === 'ENG-31'
+      ? 'Waiting for: QA to retest on the ticket. Then: close it if the card shows General, ask for the build commit if it shows General - 27.'
+      : 'Close now or keep waiting for QA? Options: Keep waiting | Close. Recommended: Keep waiting, because QA has not answered.');
+  } else {
+    appendFileSync('.mizan/.local/resumed-with.txt', prompt + '\\n---\\n');
+    run('task', 'block', 'Waiting for: QA to post a screenshot from the new build. Then: close it.');
+  }
+  say({ type: 'result', result: 'Waiting.', total_cost_usd: 0.1 });
+}
+`;
+
+test('a ticket waiting on someone else is parked, not asked again, and wakes only when its Linear ticket changes', async () => {
+  const sandbox = mkdtempSync(join(tmpdir(), 'mizan-board-park-'));
+  const shop = join(sandbox, 'shop');
+  const waitingClaude = join(sandbox, 'waiting-claude.cjs');
+  writeFileSync(waitingClaude, WAITING_CLAUDE);
+  chmodSync(waitingClaude, 0o755);
+  mkdirSync(shop);
+  const inShop = (...args) => execFileSync('git', args, { cwd: shop, encoding: 'utf8' }).trim();
+  inShop('init', '-q', '-b', 'main');
+  inShop('config', 'user.name', 'Board Person');
+  inShop('config', 'user.email', 'board@example.com');
+  writeFileSync(join(shop, 'package.json'), JSON.stringify({ name: 'shop', type: 'module' }));
+  execFileSync(process.execPath, [cli, 'init'], { cwd: shop, stdio: 'ignore', env: { ...process.env, CLAUDE_PROJECT_DIR: shop } });
+  inShop('add', '-A');
+  inShop('commit', '-q', '-m', 'start');
+  const ticket = (identifier) => ({ id: `issue-${identifier}`, identifier, title: `Ticket ${identifier}`, description: '', url: `https://linear.app/x/${identifier}`, team: 'ENG' });
+  let linearIssue = { state: { name: 'QA failed' }, comments: { nodes: [{ body: 'still not fixed', createdAt: '2026-12-17T10:32:20Z', user: { name: 'Fareena' } }] } };
+  const linear = createHttpServer((request, response) => {
+    request.resume();
+    request.on('end', () => {
+      response.setHeader('content-type', 'application/json');
+      response.end(JSON.stringify({ data: { issue: linearIssue } }));
+    });
+  });
+  await new Promise((resolveListen) => linear.listen(0, '127.0.0.1', resolveListen));
+  process.env.MIZAN_LINEAR_API = `http://127.0.0.1:${linear.address().port}/graphql`;
+  try {
+    const board = createBoard({ projectRoot: shop, pluginRoot, claudeCommand: waitingClaude });
+    board.start([ticket('ENG-31'), ticket('ENG-32')], { leadModel: 'opus', workerModel: 'sonnet' });
+    const byTicket = (identifier) => board.snapshot().runs.find((run) => run.ticket.identifier === identifier);
+    await waitFor(() => byTicket('ENG-31')?.status === 'parked' && byTicket('ENG-32')?.status === 'needs-you', 'one parked and one question', () => JSON.stringify(board.snapshot().runs.map(({ ticket: t, status, error }) => ({ t: t.identifier, status, error }))));
+    assert.match(byTicket('ENG-31').parked.reason, /QA to retest/);
+    assert.equal(byTicket('ENG-31').question, null);
+
+    assert.throws(() => board.park(byTicket('ENG-31').id), /only a question/i);
+    board.answer(byTicket('ENG-32').id, 'Keep waiting');
+    assert.equal(byTicket('ENG-32').status, 'parked');
+    assert.match(byTicket('ENG-32').parked.reason, /keep waiting for QA/);
+
+    const parkedIds = () => board.snapshot().runs.filter((run) => run.status === 'parked').map((run) => run.ticket.identifier).sort();
+    assert.deepEqual(await checkParkedRuns({ board, key: 'lin_key' }), []);
+    assert.deepEqual(await checkParkedRuns({ board, key: 'lin_key' }), []);
+    assert.deepEqual(parkedIds(), ['ENG-31', 'ENG-32']);
+
+    linearIssue = { state: { name: 'QA failed' }, comments: { nodes: [...linearIssue.comments.nodes, { body: 'Retested on build 27: still shows General - 27', createdAt: new Date(Date.now() + 1000).toISOString(), user: { name: 'Fareena' } }] } };
+    assert.deepEqual((await checkParkedRuns({ board, key: 'lin_key' })).sort(), ['ENG-31', 'ENG-32']);
+    await waitFor(() => existsSync(join(byTicket('ENG-31').worktree, '.mizan', '.local', 'resumed-with.txt')) && byTicket('ENG-31').status === 'parked', 'ENG-31 to wake and park again');
+    const resumedWith = readFileSync(join(byTicket('ENG-31').worktree, '.mizan', '.local', 'resumed-with.txt'), 'utf8');
+    assert.match(resumedWith, /Fareena \(20\d\d-\d\d-\d\d\): Retested on build 27: still shows General - 27/);
+    assert.doesNotMatch(resumedWith, /still not fixed/);
+    assert.match(byTicket('ENG-31').parked.reason, /screenshot from the new build/);
+    assert.equal(byTicket('ENG-31').question, null);
+    await waitFor(() => byTicket('ENG-32').status === 'parked' && existsSync(join(byTicket('ENG-32').worktree, '.mizan', '.local', 'resumed-with.txt')), 'ENG-32 to wake and park again');
+    assert.deepEqual(await checkParkedRuns({ board, key: 'lin_key' }), []);
+
+    linearIssue = { ...linearIssue, state: { name: 'Done' } };
+    assert.deepEqual((await checkParkedRuns({ board, key: 'lin_key' })).sort(), ['ENG-31', 'ENG-32']);
+    assert.throws(() => board.wake(byTicket('ENG-31').id, 'x'), /not parked/);
+    board.stopAll();
+  } finally {
+    delete process.env.MIZAN_LINEAR_API;
+    linear.close();
+    rmSync(sandbox, { recursive: true, force: true });
+    rmSync(`${sandbox}.mizan-worktrees`, { recursive: true, force: true });
   }
 });

@@ -32,7 +32,7 @@ const COMMANDS = {
   handoff: { run: runHandoff, usage: 'handoff' },
   doctor: { run: runDoctor, usage: 'doctor' },
   whoami: { run: runWhoami, usage: 'whoami' },
-  board: { run: runBoard, usage: 'board [--port 4646] [--no-open]' },
+  board: { run: runBoard, usage: 'board [--workspace <folder>] [--port 4646] [--no-open]' },
   ci: { run: runCi, usage: 'ci [--base origin/main]' },
 };
 

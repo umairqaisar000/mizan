@@ -1,14 +1,15 @@
+import { execFileSync } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { currentBranch } from '../lib/git.mjs';
 import { listBaseBranches, preferredBaseBranch } from './pull-requests.mjs';
+import { findRepos, workspaceRepo } from './repos.mjs';
 
-function baseBranches(projectRoot) {
-  const branches = listBaseBranches(projectRoot);
-  return { branches, base: preferredBaseBranch(projectRoot, branches) };
+function baseBranches(repo) {
+  const branches = listBaseBranches(repo);
+  return { branches, base: preferredBaseBranch(repo, branches) };
 }
 import { forgetLinearKey, ticketActivity, myOpenTickets, openProjects, projectTickets, qaChoices, readBoardSettings, readLinearKey, saveBoardSettings, saveLinearKey, searchTickets, sendToQa, ticketDiscussion, whoAmI } from './linear.mjs';
 import { DEFAULT_LEAD_MODEL, DEFAULT_WORKER_MODEL, createBoard } from './runs.mjs';
@@ -85,7 +86,9 @@ async function linearImage(target) {
   return { type: type.split(';')[0].trim(), bytes };
 }
 
-export function startBoardServer({ projectRoot, pluginRoot, port, board = createBoard({ projectRoot, pluginRoot }) }) {
+export function startBoardServer({ projectRoot, workspace = dirname(projectRoot), pluginRoot, port, board = createBoard({ projectRoot, pluginRoot }) }) {
+  const cliEntryPoint = join(pluginRoot, 'scripts', 'mizan.mjs');
+  const withRepo = (ticket) => (ticket?.repo ? { ...ticket, repo: workspaceRepo(workspace, ticket.repo).path } : ticket);
   const token = randomBytes(24).toString('hex');
   let viewer = null;
   const refreshViewer = async () => {
@@ -115,9 +118,8 @@ export function startBoardServer({ projectRoot, pluginRoot, port, board = create
   const routes = {
     'GET /api/state': () => ({
       linear: { connected: Boolean(viewer), name: viewer?.name ?? null },
-      project: { name: basename(projectRoot), branch: currentBranch(projectRoot) },
+      workspace: { name: basename(workspace), path: workspace },
       defaults: { lead: DEFAULT_LEAD_MODEL, worker: DEFAULT_WORKER_MODEL },
-      git: baseBranches(projectRoot),
       ...board.snapshot(),
     }),
     'POST /api/linear/key': async ({ body }) => {
@@ -145,7 +147,23 @@ export function startBoardServer({ projectRoot, pluginRoot, port, board = create
       if (!key) throw new Error('Connect Linear first.');
       return { projects: await openProjects(key) };
     },
-    'POST /api/start': async ({ body }) => board.start(await withDiscussion(body.tickets), { leadModel: body.leadModel, workerModel: body.workerModel, baseBranch: body.baseBranch }),
+    'GET /api/repos': () => ({ repos: findRepos(workspace), projectRepos: readBoardSettings().projectRepos ?? {} }),
+    'GET /api/repo-branches': ({ url }) => baseBranches(workspaceRepo(workspace, url.searchParams.get('repo')).path),
+    'POST /api/project-repo': ({ body }) => {
+      const projectId = String(body.projectId ?? '').trim();
+      if (!projectId) throw new Error('Which project?');
+      const repo = workspaceRepo(workspace, body.repo).path;
+      const projectRepos = readBoardSettings().projectRepos ?? {};
+      projectRepos[projectId] = [repo, ...(projectRepos[projectId] ?? []).filter((known) => known !== repo)];
+      saveBoardSettings({ projectRepos });
+      return { projectRepos };
+    },
+    'POST /api/repos/setup': ({ body }) => {
+      const repo = workspaceRepo(workspace, body.repo);
+      if (!repo.setUp) execFileSync(process.execPath, [cliEntryPoint, 'init'], { cwd: repo.path, env: { ...process.env, CLAUDE_PROJECT_DIR: repo.path }, stdio: 'ignore' });
+      return workspaceRepo(workspace, repo.path);
+    },
+    'POST /api/start': async ({ body }) => board.start(await withDiscussion((body.tickets ?? []).map(withRepo)), { leadModel: body.leadModel, workerModel: body.workerModel, baseBranch: body.baseBranch, bases: body.bases ?? {} }),
     'GET /api/qa-choices': async ({ url }) => {
       const choices = await qaChoices(requireLinearKey(), url.searchParams.get('team') ?? '');
       const saved = readBoardSettings();

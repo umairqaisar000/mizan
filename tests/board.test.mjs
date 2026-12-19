@@ -150,7 +150,7 @@ test('the board only answers its own page, on 127.0.0.1, with its token', async 
     assert.equal((await fetch(`${url}api/state`)).status, 401);
     assert.equal((await fetch(`${url}api/batches`, { method: 'POST', body: '{}' })).status, 401);
     const state = await fetch(`${url}api/state`, { headers: { 'x-mizan-token': token } }).then((response) => response.json());
-    assert.equal(state.project.name, 'shop');
+    assert.equal(state.workspace.path, dirname(projectRoot));
     assert.equal(state.linear.connected, false);
   } finally {
     stop();
@@ -271,7 +271,7 @@ test('a finished ticket becomes a pull request into the chosen branch, the next 
 
     const board = createBoard({ projectRoot: shop, pluginRoot, claudeCommand: finishingClaude, ghCommand: fakeGh });
     const tickets = ['ENG-1', 'ENG-2'].map((identifier) => ({ id: identifier, identifier, title: `Ticket ${identifier}`, description: 'Do it.', url: `https://linear.app/x/${identifier}` }));
-    assert.throws(() => board.start(tickets, { baseBranch: 'nope' }), /not a branch on origin/);
+    assert.throws(() => board.start(tickets, { baseBranch: 'nope' }), /nope is not a branch of shop/);
     board.start(tickets, { leadModel: 'opus', workerModel: 'sonnet', baseBranch: 'dev' });
 
     const runs = () => board.snapshot().runs;

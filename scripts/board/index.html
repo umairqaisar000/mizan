@@ -86,6 +86,21 @@
   .source { margin: 0 10px 6px; }
   .source select { font-weight: 500; }
   .chip.project { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+  .chip.repo { background: #EEF1F8; color: #3A4A78; font-family: var(--mono); font-size: 11px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+  .repo-line { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .repo-line select { flex: 1; min-width: 0; font-size: 12px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); font-family: var(--mono); }
+  .bases { display: flex; flex-direction: column; gap: 8px; }
+  .bases:empty { display: none; }
+  .repo-list { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+  .repo-choice { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); text-align: left; font: inherit; cursor: pointer; }
+  .repo-choice:hover { border-color: var(--blue); background: var(--blue-soft); }
+  .repo-choice .name { font-family: var(--mono); font-size: 13.5px; color: var(--ink); }
+  .repo-choice .path { display: block; font-size: 12px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .repo-choice .chip { flex: none; }
+  .repo-row { display: flex; align-items: center; gap: 8px; }
+  .repo-row .repo-choice[disabled] { cursor: default; opacity: .6; }
+  .repo-row .repo-choice[disabled]:hover { border-color: var(--line); background: var(--card); }
+  .repo-row > button:last-child { flex: none; font-size: 12.5px; }
   .todo .card:hover { border-color: #CFCDC5; box-shadow: 0 3px 10px rgba(20,20,20,.06); }
   .snippet { font-size: 12.5px; color: var(--muted); margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .scrim { position: fixed; inset: 0; background: rgba(24, 25, 27, .18); opacity: 0; pointer-events: none; transition: opacity .18s; z-index: 20; }
@@ -231,7 +246,7 @@
         <label>Lead<select id="lead-model"></select></label>
         <label>Workers<select id="worker-model"></select></label>
       </div>
-      <label>Pull requests into<select id="base-branch"></select></label>
+      <div id="bases" class="bases"></div>
       <button class="primary" data-action="start" id="start" disabled>Pick tickets to start</button>
     </div>
   </section>
@@ -264,7 +279,7 @@
 const TOKEN = '__MIZAN_TOKEN__';
 const STEP_NAMES = { investigate: 'Finding the cause', plan: 'Planning', test: 'Writing tests', implement: 'Building', qa: 'Testing in the browser', review: 'Reviewing', document: 'Writing the change note' };
 const KIND = { feature: 'Feature', fix: 'Bug fix', quick: 'Quick change' };
-const ui = { alerted: new Set(), closedNotes: new Set(), state: null, tickets: [], ticketsLoaded: false, selected: new Map(), open: new Set(), drafts: {}, shown: {} };
+const ui = { repos: [], projectRepos: {}, ticketRepo: new Map(), branches: new Map(), bases: new Map(), pickingRepo: null, alerted: new Set(), closedNotes: new Set(), state: null, tickets: [], ticketsLoaded: false, selected: new Map(), open: new Set(), drafts: {}, shown: {} };
 const $ = (id) => document.getElementById(id);
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = (usd) => `$${(usd ?? 0).toFixed(2)}`;
@@ -320,7 +335,9 @@ function show(id, data, html) {
 const stable = (runs) => runs.map(({ activity, costUsd, lastMessage, ...run }) => run);
 const empty = (text) => `<div class="lane-empty">${text}</div>`;
 const leadNote = (run) => ui.state.notes.filter((note) => note.runId === run.id).slice(0, 1).map((note) => `<div class="lead-note">Lead: ${esc(note.text)}</div>`).join('');
-const cardTop = (run, chip = '') => `<div class="top"><span class="id">${esc(run.ticket.identifier)}</span>${chip}<span class="spacer"></span><span class="chip">${esc(ui.state.models[run.model])}</span></div><div class="title">${esc(run.ticket.title)}</div>`;
+const shortPath = (path) => String(path ?? '').replace(/^\/Users\/[^/]+/, '~');
+const repoName = (path) => String(path ?? '').split('/').filter(Boolean).pop() ?? '';
+const cardTop = (run, chip = '') => `<div class="top"><span class="id">${esc(run.ticket.identifier)}</span>${chip}${run.repo ? `<span class="chip repo" title="${esc(run.repo)}">${esc(repoName(run.repo))}</span>` : ''}<span class="spacer"></span><span class="chip">${esc(ui.state.models[run.model])}</span></div><div class="title">${esc(run.ticket.title)}</div>`;
 
 function details(run) {
   if (!ui.open.has(run.id)) return '';
@@ -344,17 +361,132 @@ function renderTodo() {
     ...ui.state.batches.filter((batch) => batch.status === 'planning').flatMap((batch) => batch.tickets.map((ticket) => ticket.identifier)),
   ]);
   const visible = ui.tickets.filter((ticket) => !busy.has(ticket.identifier));
-  show('todo', [visible.map((ticket) => ticket.identifier), [...ui.selected.keys()], ui.ticketsLoaded], () => {
+  show('todo', [visible.map((ticket) => ticket.identifier), [...ui.selected.keys()], ui.ticketsLoaded, [...ui.ticketRepo], ui.projectRepos], () => {
     if (!ui.ticketsLoaded) return empty('Loading tickets…');
     if (!visible.length) return empty($('search').value.trim() ? 'Nothing matches this search.' : 'No open tickets here.');
     return visible.map((ticket) => `<div class="card ${ui.selected.has(ticket.identifier) ? 'picked' : ''}" data-action="view-ticket" data-ticket-id="${esc(ticket.identifier)}">
       <input type="checkbox" data-ticket="${esc(ticket.identifier)}" ${ui.selected.has(ticket.identifier) ? 'checked' : ''} aria-label="Pick ${esc(ticket.identifier)}">
-      <div style="min-width:0;flex:1"><div class="top"><span class="id">${esc(ticket.identifier)}</span>${ticket.priority && ticket.priority !== 'No priority' ? `<span class="chip">${esc(ticket.priority)}</span>` : ''}${!$('source').value && ticket.project ? `<span class="chip project" title="${esc(ticket.project)}">${esc(ticket.project)}</span>` : ''}<span class="spacer"></span>${ticket.state ? `<span class="muted" style="font-size:12px">${esc(ticket.state)}</span>` : ''}</div><button class="title title-button" data-action="view-ticket" data-ticket-id="${esc(ticket.identifier)}">${esc(ticket.title)}</button>${ticket.description ? `<div class="snippet">${esc(plainText(ticket.description))}</div>` : ''}</div>
+      <div style="min-width:0;flex:1"><div class="top"><span class="id">${esc(ticket.identifier)}</span>${ticket.priority && ticket.priority !== 'No priority' ? `<span class="chip">${esc(ticket.priority)}</span>` : ''}${!$('source').value && ticket.project ? `<span class="chip project" title="${esc(ticket.project)}">${esc(ticket.project)}</span>` : ''}<span class="spacer"></span>${ticket.state ? `<span class="muted" style="font-size:12px">${esc(ticket.state)}</span>` : ''}</div><button class="title title-button" data-action="view-ticket" data-ticket-id="${esc(ticket.identifier)}">${esc(ticket.title)}</button>${ticket.description ? `<div class="snippet">${esc(plainText(ticket.description))}</div>` : ''}${repoLine(ticket)}</div>
     </div>`).join('');
   });
   $('todo-count').textContent = visible.length;
+  renderBases();
   $('start').disabled = ui.selected.size === 0;
   $('start').textContent = ui.selected.size ? `Start ${plural(ui.selected.size, 'ticket')}` : 'Pick tickets to start';
+}
+
+function reposForTicket(ticket) {
+  return (ticket.projectId && ui.projectRepos[ticket.projectId]) || [];
+}
+
+function repoLine(ticket) {
+  const chosen = ui.ticketRepo.get(ticket.identifier);
+  if (!ui.selected.has(ticket.identifier) || !chosen) {
+    const known = reposForTicket(ticket)[0];
+    return known ? `<div class="repo-line"><span class="chip repo" title="${esc(known)}">${esc(repoName(known))}</span></div>` : '';
+  }
+  const options = [...new Set([chosen, ...reposForTicket(ticket)])];
+  return `<label class="repo-line" data-stop>Repo<select data-repo-for="${esc(ticket.identifier)}" aria-label="Repo for ${esc(ticket.identifier)}">${options.map((path) => `<option value="${esc(path)}" ${path === chosen ? 'selected' : ''}>${esc(repoName(path))}</option>`).join('')}<option value="">Another repo…</option></select></label>`;
+}
+
+function selectTicket(identifier, ticket) {
+  const known = reposForTicket(ticket)[0];
+  if (known) {
+    ui.selected.set(identifier, ticket);
+    ui.ticketRepo.set(identifier, known);
+    return renderTodo();
+  }
+  openRepoPicker(ticket);
+}
+
+function unselectTicket(identifier) {
+  ui.selected.delete(identifier);
+  ui.ticketRepo.delete(identifier);
+  renderTodo();
+}
+
+async function loadRepos() {
+  try {
+    const { repos, projectRepos } = await api('GET', '/api/repos');
+    ui.repos = repos;
+    ui.projectRepos = projectRepos;
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+function openRepoPicker(ticket) {
+  ui.viewing = null;
+  ui.answering = null;
+  ui.qa = null;
+  ui.pickingRepo = ticket;
+  const project = ticket.project ? `the ${ticket.project} project` : ticket.identifier;
+  $('panel').setAttribute('aria-label', `Pick the repo for ${ticket.identifier}`);
+  $('panel-kind').textContent = 'Pick the repo';
+  $('panel-body').innerHTML = `<div class="top"><span class="id">${esc(ticket.identifier)}</span>${ticket.project ? `<span class="chip project">${esc(ticket.project)}</span>` : ''}</div>
+    <h2 class="panel-title">Which repo is ${esc(project)} in?</h2>
+    <p class="muted">${ticket.projectId ? `The board remembers this for every ticket in ${esc(ticket.project)}. If the project spans more repos, pick another one later from the ticket's Repo list.` : 'This ticket has no Linear project, so the board asks each time.'}</p>
+    <div class="repo-list">${ui.repos.length ? ui.repos.map((repo) => `<div class="repo-row"><button class="repo-choice" data-action="choose-repo" data-repo="${esc(repo.path)}" ${repo.setUp ? '' : 'disabled'}><span style="min-width:0;flex:1"><span class="name">${esc(repo.name)}</span><span class="path">${esc(shortPath(repo.path))}</span></span>${repo.setUp ? '' : '<span class="chip amber">Mizan not set up</span>'}</button>${repo.setUp ? '' : `<button data-action="setup-repo" data-repo="${esc(repo.path)}">Set up Mizan here</button>`}</div>`).join('') : `<p class="muted">No git repos in ${esc(ui.state.workspace.path)}.</p>`}</div>`;
+  $('panel-foot').innerHTML = `<span class="muted" style="font-size:12.5px">Repos in ${esc(shortPath(ui.state.workspace.path))}</span>`;
+  $('panel').classList.add('open');
+  $('scrim').classList.add('open');
+  $('panel-close').focus();
+}
+
+async function chooseRepo(path) {
+  const ticket = ui.pickingRepo;
+  if (!ticket) return;
+  if (ticket.projectId) {
+    try {
+      ({ projectRepos: ui.projectRepos } = await api('POST', '/api/project-repo', { projectId: ticket.projectId, repo: path }));
+    } catch (error) {
+      return toast(error.message);
+    }
+  }
+  ui.selected.set(ticket.identifier, ticket);
+  ui.ticketRepo.set(ticket.identifier, path);
+  closePanel();
+  renderTodo();
+}
+
+async function setUpRepo(path, button) {
+  button.disabled = true;
+  button.textContent = 'Setting up…';
+  try {
+    await api('POST', '/api/repos/setup', { repo: path });
+    await loadRepos();
+    toast(`Mizan is set up in ${repoName(path)}. Its new files are not committed.`);
+    if (ui.pickingRepo) openRepoPicker(ui.pickingRepo);
+  } catch (error) {
+    toast(error.message);
+    button.disabled = false;
+    button.textContent = 'Set up Mizan here';
+  }
+}
+
+async function loadBranches(repo) {
+  if (ui.branches.has(repo)) return;
+  ui.branches.set(repo, null);
+  try {
+    ui.branches.set(repo, await api('GET', `/api/repo-branches?repo=${encodeURIComponent(repo)}`));
+  } catch (error) {
+    ui.branches.delete(repo);
+    toast(error.message);
+  }
+  renderBases();
+}
+
+function renderBases() {
+  const repos = [...new Set([...ui.selected.keys()].map((identifier) => ui.ticketRepo.get(identifier)).filter(Boolean))];
+  repos.forEach(loadBranches);
+  show('bases', [repos, repos.map((repo) => ui.branches.get(repo)), repos.map((repo) => ui.bases.get(repo))], () => repos.map((repo) => {
+    const known = ui.branches.get(repo);
+    const chosen = ui.bases.get(repo) ?? known?.base;
+    const options = !known ? '<option value="">Loading branches…</option>' : known.branches.length
+      ? known.branches.map((branch) => `<option value="${esc(branch)}" ${branch === chosen ? 'selected' : ''}>${esc(branch)}</option>`).join('')
+      : '<option value="">No branches on origin</option>';
+    return `<label>${repos.length > 1 ? `${esc(repoName(repo))}: pull requests into` : 'Pull requests into'}<select data-base-for="${esc(repo)}">${options}</select></label>`;
+  }).join(''));
 }
 
 function plainText(markdown) {
@@ -549,6 +681,7 @@ async function sendQa(runId) {
 }
 
 function closePanel() {
+  ui.pickingRepo = null;
   const qaCard = ui.qa ? document.querySelector(`.qa-button[data-run="${ui.qa}"]`) : null;
   ui.qa = null;
   if (qaCard) qaCard.focus();
@@ -699,7 +832,7 @@ function renderNow(state) {
 
 function render() {
   const state = ui.state;
-  $('project').textContent = state.project.name;
+  $('project').textContent = shortPath(state.workspace.path);
   const total = state.leadCostUsd + state.runs.reduce((sum, run) => sum + (run.costUsd ?? 0), 0);
   $('spent').innerHTML = total ? `Spent <b>${money(total)}</b>` : '';
   show('linear', state.linear, () => state.linear.connected ? `<span class="linked"><span class="dot"></span>Linear: ${esc(state.linear.name)}</span> · <button class="link" data-action="disconnect">Disconnect</button>` : '');
@@ -708,16 +841,14 @@ function render() {
     $('lead-model').innerHTML = options(state.defaults.lead);
     $('worker-model').innerHTML = options(state.defaults.worker) + '<option value="lead">Lead picks</option>';
   }
-  if (!$('base-branch').options.length) {
-    const { branches, base } = state.git;
-    $('base-branch').innerHTML = branches.length
-      ? branches.map((branch) => `<option value="${esc(branch)}" ${branch === base ? 'selected' : ''}>${esc(branch)}</option>`).join('')
-      : '<option value="">No branches on origin</option>';
-  }
   $('connect').classList.toggle('hidden', state.linear.connected);
   $('app').classList.toggle('hidden', !state.linear.connected);
   if (!state.linear.connected) return;
   if (!ui.projectsLoaded) loadProjects();
+  if (!ui.reposLoaded) {
+    ui.reposLoaded = true;
+    loadRepos().then(renderTodo);
+  }
   if (!ui.ticketsLoaded && !loadTickets.running) loadTickets();
   const general = state.notes.filter((note) => !note.runId && !note.dismissed && !ui.closedNotes.has(note.id ?? note.at)).slice(0, 1);
   show('notices', general, () => general.map((note) => `<div class="notice" role="status"><span>${esc(note.text)}</span><button class="close-note" data-action="dismiss-note" data-note="${esc(note.id ?? '')}" aria-label="Close this message">×</button></div>`).join(''));
@@ -840,13 +971,19 @@ document.addEventListener('click', (event) => {
   const { action, run } = target.dataset;
   if (action !== 'toggle') event.stopPropagation();
   if (action === 'start') {
-    const tickets = [...ui.selected.values()];
+    const tickets = [...ui.selected.values()].map((ticket) => ({ ...ticket, repo: ui.ticketRepo.get(ticket.identifier) }));
+    const missing = tickets.find((ticket) => !ticket.repo);
+    if (missing) return openRepoPicker(missing);
+    const bases = Object.fromEntries([...new Set(tickets.map((ticket) => ticket.repo))].map((repo) => [repo, document.querySelector(`[data-base-for="${CSS.escape(repo)}"]`)?.value || ui.bases.get(repo) || ui.branches.get(repo)?.base]).filter(([, base]) => base));
     ui.selected.clear();
+    ui.ticketRepo.clear();
     renderTodo();
-    return act(api('POST', '/api/start', { tickets, leadModel: $('lead-model').value, workerModel: $('worker-model').value, baseBranch: $('base-branch').value }), `Started ${plural(tickets.length, 'ticket')}`);
+    return act(api('POST', '/api/start', { tickets, leadModel: $('lead-model').value, workerModel: $('worker-model').value, bases }), `Started ${plural(tickets.length, 'ticket')}`);
   }
+  if (action === 'choose-repo') return chooseRepo(target.dataset.repo);
+  if (action === 'setup-repo') return setUpRepo(target.dataset.repo, target);
   if (action === 'view-ticket') {
-    if (event.target.matches('input[type=checkbox]')) return;
+    if (event.target.matches('input[type=checkbox]') || event.target.closest('[data-stop]')) return;
     return openTicket(target.dataset.ticketId);
   }
   if (action === 'close-panel') return closePanel();
@@ -865,9 +1002,11 @@ document.addEventListener('click', (event) => {
   if (action === 'enable-alerts') return Notification.requestPermission().then(() => render());
   if (action === 'pick-from-panel') {
     const id = target.dataset.ticketId;
-    ui.selected.has(id) ? ui.selected.delete(id) : ui.selected.set(id, findTicket(id));
-    renderTodo();
-    return openTicket(id);
+    if (ui.selected.has(id)) {
+      unselectTicket(id);
+      return openTicket(id);
+    }
+    return selectTicket(id, findTicket(id));
   }
   if (action === 'answer') return sendAnswer(run, target.dataset.answer);
   if (action === 'answer-own') return sendAnswer(run, ui.drafts[run] ?? '');
@@ -893,10 +1032,23 @@ document.addEventListener('change', (event) => {
     renderTodo();
     return loadTickets();
   }
+  if (event.target.dataset.baseFor) {
+    ui.bases.set(event.target.dataset.baseFor, event.target.value);
+    return;
+  }
+  if (event.target.dataset.repoFor) {
+    const identifier = event.target.dataset.repoFor;
+    if (event.target.value) {
+      ui.ticketRepo.set(identifier, event.target.value);
+      return renderTodo();
+    }
+    return openRepoPicker(ui.selected.get(identifier));
+  }
   const { ticket } = event.target.dataset;
   if (!ticket) return;
-  event.target.checked ? ui.selected.set(ticket, ui.tickets.find((item) => item.identifier === ticket)) : ui.selected.delete(ticket);
-  renderTodo();
+  if (!event.target.checked) return unselectTicket(ticket);
+  event.target.checked = false;
+  selectTicket(ticket, ui.tickets.find((item) => item.identifier === ticket));
 });
 
 document.addEventListener('input', (event) => {
@@ -908,7 +1060,7 @@ document.addEventListener('input', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && (ui.viewing || ui.answering || ui.qa)) return closePanel();
+  if (event.key === 'Escape' && (ui.viewing || ui.answering || ui.qa || ui.pickingRepo)) return closePanel();
   if (event.key === 'Enter' && !event.shiftKey && event.target.dataset?.draft) {
     event.preventDefault();
     sendAnswer(event.target.dataset.draft, ui.drafts[event.target.dataset.draft] ?? '');

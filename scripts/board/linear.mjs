@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 const OPEN_STATES = { state: { type: { nin: ['completed', 'canceled'] } } };
-const ISSUE_FIELDS = 'id identifier title description url priority priorityLabel updatedAt state { name type } team { key name } project { name } labels { nodes { name } }';
+const ISSUE_FIELDS = 'id identifier title description url priority priorityLabel updatedAt state { name type } team { key name } project { id name } labels { nodes { name } }';
 
 export function linearKeyFile() {
   return join(process.env.MIZAN_HOME ?? join(homedir(), '.mizan'), 'linear.json');
@@ -71,6 +71,7 @@ function toTicket(issue) {
     state: issue.state?.name,
     team: issue.team?.key,
     project: issue.project?.name ?? null,
+    projectId: issue.project?.id ?? null,
     labels: issue.labels?.nodes?.map((label) => label.name) ?? [],
     updatedAt: issue.updatedAt,
   };

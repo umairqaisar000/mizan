@@ -10,7 +10,7 @@ function baseBranches(projectRoot) {
   const branches = listBaseBranches(projectRoot);
   return { branches, base: preferredBaseBranch(projectRoot, branches) };
 }
-import { forgetLinearKey, myOpenTickets, openProjects, projectTickets, readLinearKey, saveLinearKey, searchTickets, ticketDiscussion, whoAmI } from './linear.mjs';
+import { forgetLinearKey, myOpenTickets, openProjects, projectTickets, qaChoices, readBoardSettings, readLinearKey, saveBoardSettings, saveLinearKey, searchTickets, sendToQa, ticketDiscussion, whoAmI } from './linear.mjs';
 import { DEFAULT_LEAD_MODEL, DEFAULT_WORKER_MODEL, createBoard } from './runs.mjs';
 
 const PAGE = join(dirname(fileURLToPath(import.meta.url)), 'index.html');
@@ -70,6 +70,12 @@ export function startBoardServer({ projectRoot, pluginRoot, port, board = create
   };
   refreshViewer();
 
+  const requireLinearKey = () => {
+    const key = readLinearKey();
+    if (!key) throw new Error('Connect Linear first.');
+    return key;
+  };
+
   const withDiscussion = async (tickets) => {
     const key = readLinearKey();
     if (!key || !Array.isArray(tickets)) return tickets;
@@ -116,6 +122,29 @@ export function startBoardServer({ projectRoot, pluginRoot, port, board = create
       return { projects: await openProjects(key) };
     },
     'POST /api/start': async ({ body }) => board.start(await withDiscussion(body.tickets), { leadModel: body.leadModel, workerModel: body.workerModel, baseBranch: body.baseBranch }),
+    'GET /api/qa-choices': async ({ url }) => {
+      const choices = await qaChoices(requireLinearKey(), url.searchParams.get('team') ?? '');
+      const saved = readBoardSettings();
+      const reviewerId = choices.users.some((user) => user.id === saved.qaReviewerId) ? saved.qaReviewerId : null;
+      const savedState = choices.states.find((state) => state.name === saved.qaStatusName);
+      const qaState = savedState ?? choices.states.find((state) => /qa\s*review/i.test(state.name)) ?? null;
+      return { ...choices, defaults: { reviewerId, stateId: qaState?.id ?? null } };
+    },
+    'POST /api/runs/:id/send-to-qa': async ({ body, id }) => {
+      const run = board.snapshot().runs.find((candidate) => candidate.id === id);
+      if (run?.qa?.status !== 'draft') throw new Error('This ticket has no QA note waiting to be sent.');
+      const note = String(body.note ?? '').trim();
+      if (!note) throw new Error('Write the note for QA first.');
+      const key = requireLinearKey();
+      const choices = await qaChoices(key, run.ticket.team ?? '');
+      const reviewer = choices.users.find((user) => user.id === body.reviewerId);
+      const qaState = choices.states.find((state) => state.id === body.stateId);
+      if (!reviewer) throw new Error('Pick who reviews it in QA.');
+      if (!qaState) throw new Error('Pick the status to move the ticket to.');
+      await sendToQa(key, { issueId: run.ticket.id, body: note, stateId: qaState.id, assigneeId: reviewer.id });
+      saveBoardSettings({ qaReviewerId: reviewer.id, qaStatusName: qaState.name });
+      return board.recordSentToQa(id, { note, reviewer, status: qaState.name });
+    },
     'POST /api/runs/:id/pull-request': ({ id }) => board.retryPullRequest(id),
     'POST /api/runs/:id/answer': ({ body, id }) => board.answer(id, body.answer),
     'POST /api/runs/:id/stop': ({ id }) => board.stop(id),

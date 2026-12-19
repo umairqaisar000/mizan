@@ -9,6 +9,22 @@ export function linearKeyFile() {
   return join(process.env.MIZAN_HOME ?? join(homedir(), '.mizan'), 'linear.json');
 }
 
+export function boardSettingsFile() {
+  return join(dirname(linearKeyFile()), 'board.json');
+}
+
+export function readBoardSettings() {
+  if (!existsSync(boardSettingsFile())) return {};
+  return JSON.parse(readFileSync(boardSettingsFile(), 'utf8'));
+}
+
+export function saveBoardSettings(changes) {
+  const file = boardSettingsFile();
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  writeFileSync(file, JSON.stringify({ ...readBoardSettings(), ...changes }), { mode: 0o600 });
+  chmodSync(file, 0o600);
+}
+
 export function readLinearKey() {
   if (!existsSync(linearKeyFile())) return null;
   return JSON.parse(readFileSync(linearKeyFile(), 'utf8')).key ?? null;
@@ -97,4 +113,20 @@ export async function ticketDiscussion(key, issueId) {
     attachments: issue.attachments.nodes.map(({ title, url }) => ({ title, url })),
     parent: issue.parent ? { identifier: issue.parent.identifier, title: issue.parent.title } : null,
   };
+}
+
+export async function qaChoices(key, teamKey) {
+  const data = await linearQuery(key, 'query QaChoices($team: String!) { users(first: 250) { nodes { id name active } } teams(filter: { key: { eq: $team } }) { nodes { states { nodes { id name type position } } } } }', { team: teamKey });
+  const states = data.teams.nodes[0]?.states.nodes ?? [];
+  return {
+    users: data.users.nodes.filter((user) => user.active).map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
+    states: states.filter((state) => !['canceled', 'duplicate'].includes(state.type)).map(({ id, name }) => ({ id, name })),
+  };
+}
+
+export async function sendToQa(key, { issueId, body, stateId, assigneeId }) {
+  const commented = await linearQuery(key, 'mutation QaComment($issueId: String!, $body: String!) { commentCreate(input: { issueId: $issueId, body: $body }) { success } }', { issueId, body });
+  if (!commented.commentCreate?.success) throw new Error('Linear did not accept the comment, so the ticket was not moved.');
+  const moved = await linearQuery(key, 'mutation QaMove($issueId: String!, $input: IssueUpdateInput!) { issueUpdate(id: $issueId, input: $input) { success } }', { issueId, input: { stateId, assigneeId } });
+  if (!moved.issueUpdate?.success) throw new Error('The comment was posted, but Linear did not change the status or the reviewer.');
 }

@@ -104,6 +104,12 @@
   .pr-link:hover { background: #2C2E33; }
   .pr-link span { font-weight: 400; font-size: 12px; opacity: .75; }
   .meta code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .qa-button { width: 100%; border: 0; cursor: pointer; text-align: left; font: inherit; font-weight: 600; font-size: 13.5px; }
+  .qa-sent { margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+  .qa-form label { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; font-size: 12.5px; color: var(--muted); }
+  .qa-form textarea { resize: vertical; min-height: 180px; font: inherit; font-size: 14px; line-height: 1.5; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); }
+  .qa-form .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .qa-form select { width: 100%; }
   .pr-error { margin-top: 6px; font-size: 12.5px; color: var(--red); }
   .tray .primary:disabled { background: transparent; color: var(--muted); border: 1.5px dashed #CFCDC5; opacity: 1; font-weight: 500; }
 
@@ -439,7 +445,61 @@ function openTicket(identifier) {
   $('panel-close').focus();
 }
 
+async function openQa(runId) {
+  const run = ui.state.runs.find((item) => item.id === runId);
+  if (run?.qa?.status !== 'draft') return;
+  ui.viewing = null;
+  ui.answering = null;
+  ui.qa = runId;
+  $('panel').setAttribute('aria-label', `Note for QA on ${run.ticket.identifier}`);
+  $('panel-kind').textContent = 'No fix needed: note for QA';
+  $('panel-body').innerHTML = `<div class="top"><span class="id">${esc(run.ticket.identifier)}</span></div><h2 class="panel-title">${esc(run.ticket.title)}</h2><p class="muted">Loading the people and statuses from Linear…</p>`;
+  $('panel-foot').innerHTML = '';
+  $('panel').classList.add('open');
+  $('scrim').classList.add('open');
+  let choices;
+  try {
+    choices = await api('GET', `/api/qa-choices?team=${encodeURIComponent(run.ticket.team ?? '')}`);
+  } catch (error) {
+    $('panel-body').querySelector('p.muted').textContent = error.message;
+    return;
+  }
+  if (ui.qa !== runId) return;
+  const options = (items, selected, placeholder) => `${selected ? '' : `<option value="" selected disabled>${placeholder}</option>`}${items.map((item) => `<option value="${esc(item.id)}" ${item.id === selected ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}`;
+  $('panel-body').innerHTML = `<div class="top"><span class="id">${esc(run.ticket.identifier)}</span><span class="chip amber">No fix needed</span></div>
+    <h2 class="panel-title">${esc(run.ticket.title)}</h2>
+    <p class="muted">The worker found nothing to change. Check its note, edit it if needed, then send. The board posts it as a comment on the ticket, moves the ticket and assigns it, under your name.</p>
+    <div class="qa-form">
+      <label>Comment for QA<textarea id="qa-note">${esc(run.qa.note)}</textarea></label>
+      <div class="row">
+        <label>Assign to<select id="qa-reviewer">${options(choices.users, choices.defaults.reviewerId, 'Pick a person')}</select></label>
+        <label>Move to<select id="qa-state">${options(choices.states, choices.defaults.stateId, 'Pick a status')}</select></label>
+      </div>
+    </div>`;
+  $('panel-foot').innerHTML = `<a href="${esc(run.ticket.url)}" target="_blank" rel="noopener">Open in Linear</a><span class="spacer"></span><button class="primary" id="qa-send" data-action="send-qa" data-run="${run.id}">Send to QA</button>`;
+  $('qa-note').focus();
+}
+
+async function sendQa(runId) {
+  const button = $('qa-send');
+  button.disabled = true;
+  button.textContent = 'Sending…';
+  try {
+    const sent = await api('POST', `/api/runs/${runId}/send-to-qa`, { note: $('qa-note').value, reviewerId: $('qa-reviewer').value, stateId: $('qa-state').value });
+    closePanel();
+    toast(`Sent to ${sent.reviewer.name} in ${sent.state}`);
+    refresh();
+  } catch (error) {
+    toast(error.message);
+    button.disabled = false;
+    button.textContent = 'Send to QA';
+  }
+}
+
 function closePanel() {
+  const qaCard = ui.qa ? document.querySelector(`.qa-button[data-run="${ui.qa}"]`) : null;
+  ui.qa = null;
+  if (qaCard) qaCard.focus();
   const returnTo = ui.answering
     ? document.querySelector(`.answer-button[data-run="${ui.answering}"]`)
     : document.querySelector(`.title-button[data-ticket-id="${ui.viewing}"]`);
@@ -519,6 +579,8 @@ function renderNeeds(runs) {
 }
 
 function pullRequestChip(run) {
+  if (run.qa?.status === 'draft') return '<span class="chip amber">No fix needed</span>';
+  if (run.qa?.status === 'sent') return '<span class="chip green">Sent to QA</span>';
   const status = run.pr?.status;
   if (status === 'open') return '';
   if (status === 'failed') return '<span class="chip red">No pull request</span>';
@@ -528,6 +590,8 @@ function pullRequestChip(run) {
 }
 
 function pullRequestLine(run) {
+  if (run.qa?.status === 'draft') return `<button class="pr-link qa-button" data-action="open-qa" data-run="${run.id}">Review the note for QA<span>then send</span></button>`;
+  if (run.qa?.status === 'sent') return `<div class="qa-sent">Note posted on the ticket. With ${esc(run.qa.reviewer?.name)} in ${esc(run.qa.state)}.</div>`;
   const pr = run.pr;
   if (!pr) return '';
   if (pr.status === 'open') {
@@ -715,6 +779,8 @@ document.addEventListener('click', (event) => {
   }
   if (action === 'close-panel') return closePanel();
   if (action === 'open-answer') return openAnswer(run);
+  if (action === 'open-qa') return openQa(run);
+  if (action === 'send-qa') return sendQa(run);
   if (action === 'retry-pr') return act(api('POST', `/api/runs/${run}/pull-request`), 'Trying again');
   if (action === 'enable-alerts') return Notification.requestPermission().then(() => render());
   if (action === 'pick-from-panel') {
@@ -755,7 +821,7 @@ document.addEventListener('input', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && (ui.viewing || ui.answering)) return closePanel();
+  if (event.key === 'Escape' && (ui.viewing || ui.answering || ui.qa)) return closePanel();
   if (event.key === 'Enter' && !event.shiftKey && event.target.dataset?.draft) {
     event.preventDefault();
     sendAnswer(event.target.dataset.draft, ui.drafts[event.target.dataset.draft] ?? '');

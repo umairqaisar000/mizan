@@ -483,3 +483,124 @@ test('ticket images are fetched from Linear with the key, only from Linear uploa
     uploads.close();
   }
 });
+
+const NO_FIX_CLAUDE = `#!/usr/bin/env node
+const { execFileSync } = require('node:child_process');
+const { writeFileSync } = require('node:fs');
+const args = process.argv.slice(2);
+const say = (value) => process.stdout.write(JSON.stringify(value) + '\\n');
+if (args.includes('--json-schema')) {
+  const schema = JSON.parse(args[args.indexOf('--json-schema') + 1]);
+  const plan = { summary: 'One ticket.', tickets: [{ identifier: 'ENG-9', kind: 'fix', model: 'sonnet', wave: 1, likelyFiles: [], risk: 'low', note: 'Check first.' }], conflicts: [] };
+  say({ type: 'result', is_error: false, total_cost_usd: 0.1, structured_output: schema.required.includes('tickets') ? plan : { notes: [] } });
+} else {
+  const cli = ${JSON.stringify(cli)};
+  execFileSync(process.execPath, [cli, 'task', 'start', 'eng-9', '--title', 'Ticket ENG-9', '--kind', 'fix', '--ticket', 'ENG-9', '--auto'], { env: process.env, stdio: 'ignore' });
+  writeFileSync('.mizan/.local/qa-note.md', 'Already fixed in build 1.3.2+26 (commit abc123).\\nTo test: open the Automation tab; the card title shows only General.\\n');
+  execFileSync(process.execPath, [cli, 'task', 'abandon', 'No fix needed: already fixed in build 26'], { env: process.env, stdio: 'ignore' });
+  say({ type: 'result', result: 'No fix needed.', total_cost_usd: 0.2 });
+}
+`;
+
+test('a ticket that needs no fix ends with a QA note to review, and no pull request', async () => {
+  const sandbox = mkdtempSync(join(tmpdir(), 'mizan-board-nofix-'));
+  const shop = join(sandbox, 'shop');
+  const noFixClaude = join(sandbox, 'no-fix-claude.cjs');
+  const failingGh = join(sandbox, 'gh.cjs');
+  writeFileSync(noFixClaude, NO_FIX_CLAUDE);
+  writeFileSync(failingGh, '#!/usr/bin/env node\nrequire("node:fs").writeFileSync(process.env.GH_CALLED, "yes");\n');
+  chmodSync(noFixClaude, 0o755);
+  chmodSync(failingGh, 0o755);
+  process.env.GH_CALLED = join(sandbox, 'gh-called');
+  mkdirSync(shop);
+  const inShop = (...args) => execFileSync('git', args, { cwd: shop, encoding: 'utf8' }).trim();
+  inShop('init', '-q', '-b', 'main');
+  inShop('config', 'user.name', 'Board Person');
+  inShop('config', 'user.email', 'board@example.com');
+  writeFileSync(join(shop, 'package.json'), JSON.stringify({ name: 'shop', type: 'module' }));
+  execFileSync(process.execPath, [cli, 'init'], { cwd: shop, stdio: 'ignore', env: { ...process.env, CLAUDE_PROJECT_DIR: shop } });
+  inShop('add', '-A');
+  inShop('commit', '-q', '-m', 'start');
+  try {
+    const board = createBoard({ projectRoot: shop, pluginRoot, claudeCommand: noFixClaude, ghCommand: failingGh });
+    board.start([{ id: 'issue-9', identifier: 'ENG-9', title: 'Ticket ENG-9', description: 'Card shows General - 27.', url: 'https://linear.app/x/ENG-9', team: 'ENG' }], { leadModel: 'opus', workerModel: 'sonnet' });
+    const run = () => board.snapshot().runs[0];
+    await waitFor(() => run()?.qa, 'the QA note', () => JSON.stringify(board.snapshot().runs));
+    assert.equal(run().status, 'done');
+    assert.equal(run().qa.status, 'draft');
+    assert.match(run().qa.note, /Already fixed in build 1\.3\.2\+26/);
+    assert.equal(run().pr, undefined);
+    assert.equal(existsSync(process.env.GH_CALLED), false);
+    assert.throws(() => board.recordSentToQa('nope', {}), /No ticket/);
+    board.recordSentToQa(run().id, { note: 'Edited note.', reviewer: { id: 'u-1', name: 'QA Person' }, status: 'In QA Review' });
+    assert.equal(run().qa.status, 'sent');
+    assert.equal(run().qa.note, 'Edited note.');
+    assert.equal(run().qa.reviewer.name, 'QA Person');
+    assert.throws(() => board.recordSentToQa(run().id, {}), /already sent/);
+    board.stopAll();
+  } finally {
+    delete process.env.GH_CALLED;
+    rmSync(sandbox, { recursive: true, force: true });
+    rmSync(`${sandbox}.mizan-worktrees`, { recursive: true, force: true });
+  }
+});
+
+test('sending to QA posts the reviewed note, sets the status and the reviewer in Linear, and remembers them on this machine', async () => {
+  const calls = [];
+  const linear = createHttpServer((request, response) => {
+    let body = '';
+    request.on('data', (chunk) => { body += chunk; });
+    request.on('end', () => {
+      const { query, variables } = JSON.parse(body);
+      calls.push({ query, variables });
+      const data = query.startsWith('mutation') ? { commentCreate: { success: true }, issueUpdate: { success: true } }
+        : { users: { nodes: [{ id: 'u-2', name: 'Zed', active: true }, { id: 'u-1', name: 'Amal', active: true }, { id: 'u-3', name: 'Gone', active: false }] },
+          teams: { nodes: [{ states: { nodes: [{ id: 's-1', name: 'Todo', type: 'unstarted' }, { id: 's-2', name: 'In QA Review', type: 'started' }] } }] } };
+      response.setHeader('content-type', 'application/json');
+      response.end(JSON.stringify({ data }));
+    });
+  });
+  await new Promise((resolveListen) => linear.listen(0, '127.0.0.1', resolveListen));
+  process.env.MIZAN_LINEAR_API = `http://127.0.0.1:${linear.address().port}/graphql`;
+  saveLinearKey('lin_api_qa');
+  const recorded = [];
+  const runs = [
+    { id: 'r1', status: 'done', ticket: { id: 'issue-9', identifier: 'ENG-9', team: 'ENG' }, qa: { status: 'draft', note: 'Draft.' } },
+    { id: 'r2', status: 'done', ticket: { id: 'issue-8', identifier: 'ENG-8', team: 'ENG' }, pr: { status: 'open' } },
+  ];
+  const board = { snapshot: () => ({ runs }), stopAll() {}, recordSentToQa: (id, sent) => recorded.push({ id, sent }) };
+  const { url, token, stop } = await startBoardServer({ projectRoot, pluginRoot, port: 0, board });
+  const call = (method, path, body) => fetch(`${url}${path}`, { method, headers: { 'x-mizan-token': token }, body: body ? JSON.stringify(body) : undefined }).then(async (response) => ({ status: response.status, body: await response.json() }));
+  try {
+    const choices = await call('GET', 'api/qa-choices?team=ENG');
+    assert.deepEqual(choices.body.users, [{ id: 'u-1', name: 'Amal' }, { id: 'u-2', name: 'Zed' }]);
+    assert.deepEqual(choices.body.states.map((state) => state.name), ['Todo', 'In QA Review']);
+    assert.equal(choices.body.defaults.stateId, 's-2');
+    assert.equal(choices.body.defaults.reviewerId, null);
+
+    assert.equal((await call('POST', 'api/runs/r2/send-to-qa', { note: 'x', reviewerId: 'u-1', stateId: 's-2' })).status, 400);
+    assert.equal((await call('POST', 'api/runs/r1/send-to-qa', { note: '  ', reviewerId: 'u-1', stateId: 's-2' })).status, 400);
+    const before = calls.length;
+    const sent = await call('POST', 'api/runs/r1/send-to-qa', { note: 'Fixed in build 26. Test the Automation tab.', reviewerId: 'u-1', stateId: 's-2' });
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    const writes = calls.slice(before).filter((entry) => entry.query.startsWith('mutation'));
+    assert.equal(writes.length, 2);
+    assert.match(writes[0].query, /commentCreate/);
+    assert.deepEqual(writes[0].variables, { issueId: 'issue-9', body: 'Fixed in build 26. Test the Automation tab.' });
+    assert.match(writes[1].query, /issueUpdate/);
+    assert.deepEqual(writes[1].variables, { issueId: 'issue-9', input: { stateId: 's-2', assigneeId: 'u-1' } });
+    assert.equal(recorded[0].id, 'r1');
+    assert.deepEqual(recorded[0].sent.reviewer, { id: 'u-1', name: 'Amal' });
+    assert.equal(recorded[0].sent.status, 'In QA Review');
+
+    const again = await call('GET', 'api/qa-choices?team=ENG');
+    assert.equal(again.body.defaults.reviewerId, 'u-1');
+    assert.equal(statSync(join(home, 'board.json')).mode & 0o777, 0o600);
+  } finally {
+    delete process.env.MIZAN_LINEAR_API;
+    rmSync(linearKeyFile(), { force: true });
+    rmSync(join(home, 'board.json'), { force: true });
+    stop();
+    linear.close();
+  }
+});

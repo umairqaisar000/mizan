@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { parseArguments } from './lib/arguments.mjs';
+import { runBoard } from './commands/board.mjs';
 import { runCi } from './commands/ci.mjs';
 import { runDecisions } from './commands/decisions.mjs';
 import { runDoctor } from './commands/doctor.mjs';
@@ -31,6 +32,7 @@ const COMMANDS = {
   handoff: { run: runHandoff, usage: 'handoff' },
   doctor: { run: runDoctor, usage: 'doctor' },
   whoami: { run: runWhoami, usage: 'whoami' },
+  board: { run: runBoard, usage: 'board [--port 4646] [--no-open]' },
   ci: { run: runCi, usage: 'ci [--base origin/main]' },
 };
 

@@ -1,0 +1,110 @@
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { basename, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { currentBranch } from '../lib/git.mjs';
+import { forgetLinearKey, myOpenTickets, readLinearKey, saveLinearKey, searchTickets, whoAmI } from './linear.mjs';
+import { DEFAULT_LEAD_MODEL, DEFAULT_WORKER_MODEL, createBoard } from './runs.mjs';
+
+const PAGE = join(dirname(fileURLToPath(import.meta.url)), 'index.html');
+const MAX_BODY_BYTES = 1024 * 1024;
+
+export function isAllowedHost(hostHeader, port) {
+  return [`127.0.0.1:${port}`, `localhost:${port}`].includes(hostHeader);
+}
+
+export function hasToken(header, token) {
+  const given = Buffer.from(String(header ?? ''));
+  const expected = Buffer.from(token);
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+function readBody(request) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    request.on('data', (chunk) => {
+      body += chunk;
+      if (body.length > MAX_BODY_BYTES) reject(new Error('Request too large.'));
+    });
+    request.on('end', () => {
+      try { resolve(body ? JSON.parse(body) : {}); } catch { reject(new Error('Send JSON.')); }
+    });
+  });
+}
+
+export function startBoardServer({ projectRoot, pluginRoot, port, board = createBoard({ projectRoot, pluginRoot }) }) {
+  const token = randomBytes(24).toString('hex');
+  let viewer = null;
+  const refreshViewer = async () => {
+    const key = readLinearKey();
+    viewer = key ? await whoAmI(key).catch(() => null) : null;
+  };
+  refreshViewer();
+
+  const routes = {
+    'GET /api/state': () => ({
+      linear: { connected: Boolean(viewer), name: viewer?.name ?? null },
+      project: { name: basename(projectRoot), branch: currentBranch(projectRoot) },
+      defaults: { lead: DEFAULT_LEAD_MODEL, worker: DEFAULT_WORKER_MODEL },
+      ...board.snapshot(),
+    }),
+    'POST /api/linear/key': async ({ body }) => {
+      const key = String(body.key ?? '').trim();
+      if (!key) throw new Error('Paste a Linear personal API key.');
+      viewer = await whoAmI(key);
+      saveLinearKey(key);
+      return { name: viewer.name };
+    },
+    'DELETE /api/linear/key': () => {
+      forgetLinearKey();
+      viewer = null;
+      return {};
+    },
+    'GET /api/tickets': async ({ url }) => {
+      const key = readLinearKey();
+      if (!key) throw new Error('Connect Linear first.');
+      const term = url.searchParams.get('q')?.trim();
+      return { tickets: term ? await searchTickets(key, term) : await myOpenTickets(key) };
+    },
+    'POST /api/start': ({ body }) => board.start(body.tickets, { leadModel: body.leadModel, workerModel: body.workerModel }),
+    'POST /api/runs/:id/answer': ({ body, id }) => board.answer(id, body.answer),
+    'POST /api/runs/:id/stop': ({ id }) => board.stop(id),
+    'POST /api/runs/:id/resume': ({ id }) => board.resume(id),
+    'POST /api/runs/:id/dismiss': ({ id }) => board.dismiss(id),
+  };
+
+  const server = createServer(async (request, response) => {
+    const send = (status, payload, type = 'application/json') => {
+      response.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+      response.end(type === 'application/json' ? JSON.stringify(payload ?? {}) : payload);
+    };
+    if (!isAllowedHost(request.headers.host, server.address().port)) return send(403, { error: 'Open the board from 127.0.0.1.' });
+    const url = new URL(request.url, 'http://127.0.0.1');
+    if (request.method === 'GET' && url.pathname === '/') {
+      return send(200, readFileSync(PAGE, 'utf8').replace('__MIZAN_TOKEN__', token), 'text/html; charset=utf-8');
+    }
+    if (!hasToken(request.headers['x-mizan-token'], token)) return send(401, { error: 'Missing board token. Reload the page.' });
+    const [, , resource, id, action] = url.pathname.split('/');
+    const handler = routes[action ? `${request.method} /api/${resource}/:id/${action}` : `${request.method} ${url.pathname}`];
+    if (!handler) return send(404, { error: 'Not found.' });
+    try {
+      const body = request.method === 'POST' ? await readBody(request) : {};
+      send(200, await handler({ body, url, id }));
+    } catch (error) {
+      send(400, { error: error.message });
+    }
+  });
+
+  const stop = () => {
+    board.stopAll();
+    server.close();
+  };
+  process.once('SIGINT', () => { stop(); process.exit(0); });
+  process.once('SIGTERM', () => { stop(); process.exit(0); });
+
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', () => resolve({ server, token, url: `http://127.0.0.1:${server.address().port}/`, stop }));
+  });
+}

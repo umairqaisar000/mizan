@@ -57,6 +57,7 @@ Requirements: Node 18 or newer and git, on macOS or Linux. On Windows, use WSL.
 | `/mizan:build <feature>` | Any new feature or behaviour change |
 | `/mizan:fix <bug>` | Any bug, with root cause analysis |
 | `/mizan:quick <change>` | Small, low-risk changes (1 to 3 files, no business decisions) |
+| `/mizan:board` | Pick several Linear tickets and have an Opus lead plan them while Claude workers build them in parallel |
 | `/mizan:resume` | Pick up the answers to questions asked on the ticket and carry on |
 | `/mizan:explain [task, file or "this week"]` | A plain explanation of what was done and why, ready for a standup, review or client question |
 | `/mizan:decisions` | Review, accept or reverse what auto mode decided on its own |
@@ -68,6 +69,20 @@ Requirements: Node 18 or newer and git, on macOS or Linux. On Windows, use WSL.
 | `/mizan:doctor` | Check that the setup and tools are healthy |
 
 The agents and skills drive the CLI at `.mizan/.local/mizan`, which you can also run yourself.
+
+## Many tickets at once: the board
+
+`/mizan:board` (or `.mizan/.local/mizan board`) opens a local page at http://127.0.0.1:4646/. Tickets move across five lanes as cards:
+
+- **To do.** Your open Linear tickets, with a search. Tick the ones you want and press Start. The lead model (Opus 5.5 by default) and the worker model (Sonnet 5.5 by default, or "Lead picks" per ticket) sit right above the Start button.
+- **Up next.** The lead reads the code first: it picks feature, fix or quick change for each ticket, and holds back a ticket that touches the same code as another until that one is done.
+- **Working.** Each card shows the step it is on, what it is doing now, the model and the cost, with a Stop button.
+- **Needs you.** Questions from the workers, with the options, the worker's recommendation and the lead's suggestion. One click answers; your answer is saved as a decision with your name and the card moves back to Working. Stopped or failed cards also land here, with Resume.
+- **Done.** Finished tickets with their branch, ready for you to review.
+
+Click any card to see what it decided, its branch and a link to the ticket.
+
+The first time, it asks for a Linear personal API key. It is kept in `~/.mizan/linear.json`, readable only by you, never in the repo. Each worker runs in auto mode on branch `mizan/<ticket>` in its own folder next to the repo, up to four at once, and never commits or pushes. Only your own browser tab can talk to the board. Ctrl+C stops the board and its workers; Resume picks them up again.
 
 ## Guided and auto mode
 

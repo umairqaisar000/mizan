@@ -88,6 +88,8 @@
   .panel-body .top { flex-wrap: wrap; }
   .ticket-text { font-size: 14.5px; line-height: 1.6; color: #2A2C30; }
   .ticket-text p { margin: 0 0 10px; }
+  .ticket-image { display: block; max-width: 100%; max-height: 360px; width: auto; min-height: 40px; margin: 4px 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--soft); cursor: zoom-in; }
+  .ticket-image.failed { min-height: 0; padding: 8px 10px; cursor: default; }
   .ticket-text h3 { font-size: 15px; margin: 16px 0 6px; }
   .ticket-text ul, .ticket-text ol { margin: 0 0 10px; padding-left: 22px; }
   .ticket-text code { font-family: var(--mono); font-size: 12.5px; background: var(--soft); padding: 1px 5px; border-radius: 4px; }
@@ -240,6 +242,28 @@ function toast(text) {
   toast.timer = setTimeout(() => $('toast').classList.remove('show'), 2500);
 }
 
+const linearImages = new Map();
+
+function loadLinearImages(root) {
+  for (const image of root.querySelectorAll('img[data-linear-src]:not([src])')) {
+    const source = image.dataset.linearSrc;
+    if (!linearImages.has(source)) {
+      linearImages.set(source, fetch(`/api/linear-image?url=${encodeURIComponent(source)}`, { headers: { 'x-mizan-token': TOKEN } })
+        .then(async (response) => {
+          if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? 'Could not load this image.');
+          return URL.createObjectURL(await response.blob());
+        }));
+    }
+    image.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+    linearImages.get(source)
+      .then((blobUrl) => { image.src = blobUrl; })
+      .catch((error) => {
+        image.replaceWith(Object.assign(document.createElement('p'), { className: 'muted ticket-image failed', textContent: `Image not shown: ${error.message}` }));
+        linearImages.delete(source);
+      });
+  }
+}
+
 async function api(method, path, body) {
   const response = await fetch(path, { method, headers: { 'content-type': 'application/json', 'x-mizan-token': TOKEN }, body: body ? JSON.stringify(body) : undefined });
   const data = await response.json().catch(() => ({}));
@@ -304,7 +328,8 @@ function plainText(markdown) {
 
 function richText(markdown) {
   const inline = (line) => esc(line)
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, '<span class="muted">[image]</span>')
+    .replace(/!\[([^\]]*)\]\((https:\/\/uploads\.linear\.app\/[^)\s]+)\)/g, (match, label, url) => `<img class="ticket-image" data-linear-src="${url}" alt="${label || 'Image from the ticket'}">`)
+    .replace(/!\[([^\]]*)\]\((https?:[^)\s]+)\)/g, (match, label, url) => `<a href="${url}" target="_blank" rel="noopener">${label || 'Image'}</a>`)
     .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, (match, label, url) => `<a href="${url}" target="_blank" rel="noopener">${label}</a>`)
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
     .replace(/`([^`]+)`/g, '<code>$1</code>');
@@ -408,6 +433,7 @@ function openTicket(identifier) {
     <h2 class="panel-title">${esc(ticket.title)}</h2>
     <div class="ticket-text">${ticket.description ? richText(ticket.description) : '<p class="muted">This ticket has no description.</p>'}</div>`;
   $('panel-foot').innerHTML = `<a href="${esc(ticket.url)}" target="_blank" rel="noopener">Open in Linear</a><span class="spacer"></span>${onBoard ? '<span class="muted">Already on the board</span>' : `<button class="${picked ? '' : 'primary'}" data-action="pick-from-panel" data-ticket-id="${esc(identifier)}">${picked ? 'Remove from selection' : 'Pick this ticket'}</button>`}`;
+  loadLinearImages($('panel-body'));
   $('panel').classList.add('open');
   $('scrim').classList.add('open');
   $('panel-close').focus();
@@ -567,6 +593,7 @@ function render() {
   renderDone(state.runs);
   fillLiveText(state.runs);
   renderAnswerPanel();
+  loadLinearImages(document);
   alertWhenAway(state.runs);
 }
 
@@ -670,6 +697,7 @@ function rerenderCards() {
 }
 
 document.addEventListener('click', (event) => {
+  if (event.target.matches('img.ticket-image[src^="blob:"]')) return window.open(event.target.src, '_blank', 'noopener');
   if (event.target.closest('a[href]')) return;
   const target = event.target.closest('[data-action]');
   if (!target) return;

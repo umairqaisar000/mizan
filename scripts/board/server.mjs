@@ -39,6 +39,28 @@ function readBody(request) {
   });
 }
 
+const IMAGE_LIMIT_BYTES = 20 * 1024 * 1024;
+
+async function linearImage(target) {
+  const uploadsOrigin = process.env.MIZAN_LINEAR_UPLOADS ?? 'https://uploads.linear.app';
+  let parsed;
+  try {
+    parsed = new URL(target);
+  } catch {
+    throw new Error('Not an image link.');
+  }
+  if (parsed.origin !== uploadsOrigin) throw new Error('Only images uploaded to Linear are shown.');
+  const key = readLinearKey();
+  if (!key) throw new Error('Connect Linear first.');
+  const answer = await fetch(parsed, { headers: { authorization: key } });
+  const type = answer.headers.get('content-type') ?? '';
+  if (!answer.ok) throw new Error(`Linear answered ${answer.status} for this image.`);
+  if (!/^image\/(png|jpe?g|gif|webp|avif|bmp)$/i.test(type.split(';')[0].trim())) throw new Error('This upload is not an image.');
+  const bytes = Buffer.from(await answer.arrayBuffer());
+  if (bytes.length > IMAGE_LIMIT_BYTES) throw new Error('This image is too large to show.');
+  return { type: type.split(';')[0].trim(), bytes };
+}
+
 export function startBoardServer({ projectRoot, pluginRoot, port, board = createBoard({ projectRoot, pluginRoot }) }) {
   const token = randomBytes(24).toString('hex');
   let viewer = null;
@@ -112,6 +134,15 @@ export function startBoardServer({ projectRoot, pluginRoot, port, board = create
       return send(200, readFileSync(PAGE, 'utf8').replace('__MIZAN_TOKEN__', token), 'text/html; charset=utf-8');
     }
     if (!hasToken(request.headers['x-mizan-token'], token)) return send(401, { error: 'Missing board token. Reload the page.' });
+    if (request.method === 'GET' && url.pathname === '/api/linear-image') {
+      try {
+        const image = await linearImage(url.searchParams.get('url'));
+        response.writeHead(200, { 'content-type': image.type, 'cache-control': 'private, max-age=600', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" });
+        return response.end(image.bytes);
+      } catch (error) {
+        return send(400, { error: error.message });
+      }
+    }
     const [, , resource, id, action] = url.pathname.split('/');
     const handler = routes[action ? `${request.method} /api/${resource}/:id/${action}` : `${request.method} ${url.pathname}`];
     if (!handler) return send(404, { error: 'Not found.' });

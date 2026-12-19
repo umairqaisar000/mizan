@@ -446,3 +446,40 @@ test('the lead and the workers see the comments, attachments and parent ticket, 
     linear.close();
   }
 });
+
+test('ticket images are fetched from Linear with the key, only from Linear uploads and only if they are images', async () => {
+  const seen = [];
+  const uploads = createHttpServer((request, response) => {
+    seen.push({ path: request.url, key: request.headers.authorization });
+    if (request.url === '/abc/shot.png') {
+      response.setHeader('content-type', 'image/png');
+      return response.end(Buffer.from([137, 80, 78, 71]));
+    }
+    response.setHeader('content-type', 'text/html');
+    response.end('<script>alert(1)</script>');
+  });
+  await new Promise((resolveListen) => uploads.listen(0, '127.0.0.1', resolveListen));
+  const uploadsOrigin = `http://127.0.0.1:${uploads.address().port}`;
+  process.env.MIZAN_LINEAR_UPLOADS = uploadsOrigin;
+  saveLinearKey('lin_api_images');
+  const board = { snapshot: () => ({ runs: [] }), stopAll() {} };
+  const { url, token, stop } = await startBoardServer({ projectRoot, pluginRoot, port: 0, board });
+  const image = (target, headers = { 'x-mizan-token': token }) => fetch(`${url}api/linear-image?url=${encodeURIComponent(target)}`, { headers });
+  try {
+    const ok = await image(`${uploadsOrigin}/abc/shot.png`);
+    assert.equal(ok.status, 200);
+    assert.equal(ok.headers.get('content-type'), 'image/png');
+    assert.deepEqual([...new Uint8Array(await ok.arrayBuffer())], [137, 80, 78, 71]);
+    assert.deepEqual(seen[0], { path: '/abc/shot.png', key: 'lin_api_images' });
+    assert.equal((await image(`${uploadsOrigin}/abc/page.html`)).status, 400);
+    assert.equal((await image('https://evil.example/shot.png')).status, 400);
+    assert.equal((await image(`${uploadsOrigin}@evil.example/shot.png`)).status, 400);
+    assert.equal((await image(`${uploadsOrigin}/abc/shot.png`, {})).status, 401);
+    assert.equal(seen.length, 2);
+  } finally {
+    delete process.env.MIZAN_LINEAR_UPLOADS;
+    rmSync(linearKeyFile(), { force: true });
+    stop();
+    uploads.close();
+  }
+});

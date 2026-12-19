@@ -1,4 +1,4 @@
-import { chmodSync, lstatSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdirSync, rmSync, symlinkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeTextFile } from './json-files.mjs';
 import { findPluginRoot } from './paths.mjs';
@@ -12,16 +12,18 @@ export function installLocalShortcuts(paths) {
   writeTextFile(paths.cliShim, `#!/bin/sh\nexec node "${cliEntryPoint()}" "$@"\n`);
   chmodSync(paths.cliShim, 0o755);
   writeTextFile(`${paths.cliShim}.cmd`, `@node "${cliEntryPoint()}" %*\r\n`);
-  if (pathExists(paths.standardsLink)) rmSync(paths.standardsLink, { recursive: true, force: true });
+  removeExisting(paths.standardsLink);
   const linkType = process.platform === 'win32' ? 'junction' : 'dir';
   symlinkSync(join(findPluginRoot(), 'standards'), paths.standardsLink, linkType);
 }
 
-function pathExists(filePath) {
+function removeExisting(filePath) {
+  let entry;
   try {
-    lstatSync(filePath);
-    return true;
+    entry = lstatSync(filePath);
   } catch {
-    return false;
+    return;
   }
+  if (entry.isSymbolicLink()) unlinkSync(filePath);
+  else rmSync(filePath, { recursive: true, force: true });
 }

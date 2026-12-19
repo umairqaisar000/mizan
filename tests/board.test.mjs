@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { linearKeyFile, saveLinearKey } from '../scripts/board/linear.mjs';
+import { linearKeyFile, openProjects, projectTickets, saveLinearKey, searchTickets } from '../scripts/board/linear.mjs';
+import { createServer as createHttpServer } from 'node:http';
 import { createBoard, failureReason, parseQuestion, runsReadyToStart, sharedFiles } from '../scripts/board/runs.mjs';
 import { listBaseBranches, preferredBaseBranch } from '../scripts/board/pull-requests.mjs';
 import { hasToken, isAllowedHost, startBoardServer } from '../scripts/board/server.mjs';
@@ -367,5 +368,44 @@ test('each worker gets a port that is free and not given to another worker', asy
     assert.equal(port, taken + 2);
   } finally {
     busy.close();
+  }
+});
+
+test('tickets can be listed by Linear project: open projects only, every open ticket in it, and search stays inside it', async () => {
+  const asked = [];
+  const issue = { id: 'i1', identifier: 'ENG-7', title: 'Fix totals', url: 'https://linear.app/x/ENG-7', priorityLabel: 'High', state: { name: 'Todo' }, team: { key: 'ENG' }, project: { name: 'Billing' }, labels: { nodes: [] } };
+  const linear = createHttpServer((request, response) => {
+    let body = '';
+    request.on('data', (chunk) => { body += chunk; });
+    request.on('end', () => {
+      const { query, variables } = JSON.parse(body);
+      asked.push({ query, variables, key: request.headers.authorization });
+      const data = query.includes('projects(')
+        ? { projects: { nodes: [
+          { id: 'p1', name: 'Billing', completedAt: null, canceledAt: null },
+          { id: 'p2', name: 'Old launch', completedAt: '2026-01-01', canceledAt: null },
+          { id: 'p3', name: 'Dropped', completedAt: null, canceledAt: '2026-01-01' },
+        ] } }
+        : query.includes('searchIssues') ? { searchIssues: { nodes: [issue] } } : { issues: { nodes: [issue] } };
+      response.setHeader('content-type', 'application/json');
+      response.end(JSON.stringify({ data }));
+    });
+  });
+  await new Promise((resolveListen) => linear.listen(0, '127.0.0.1', resolveListen));
+  process.env.MIZAN_LINEAR_API = `http://127.0.0.1:${linear.address().port}/graphql`;
+  try {
+    assert.deepEqual(await openProjects('lin_key'), [{ id: 'p1', name: 'Billing' }]);
+    const tickets = await projectTickets('lin_key', 'p1');
+    assert.equal(tickets[0].identifier, 'ENG-7');
+    assert.equal(tickets[0].project, 'Billing');
+    assert.deepEqual(asked[1].variables.filter.project, { id: { eq: 'p1' } });
+    assert.doesNotMatch(asked[1].query, /assignee|viewer/);
+    await searchTickets('lin_key', 'totals', 'p1');
+    assert.deepEqual(asked[2].variables.filter.project, { id: { eq: 'p1' } });
+    assert.equal(asked[2].variables.term, 'totals');
+    assert.ok(asked.every((call) => call.key === 'lin_key'));
+  } finally {
+    delete process.env.MIZAN_LINEAR_API;
+    linear.close();
   }
 });

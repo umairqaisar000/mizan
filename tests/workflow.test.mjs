@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -184,4 +184,18 @@ test('the digest groups finished work by person', () => {
   assert.equal(digest.exitCode, 0);
   assert.match(digest.output, /Test Person: Add numbers/);
   assert.match(digest.output, /Edits outside a task/);
+});
+
+test('init replaces a standards link left pointing at an old, removed plugin version', () => {
+  const project = mkdtempSync(join(tmpdir(), 'mizan-stale-link-'));
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: project });
+    mkdirSync(join(project, '.mizan', '.local'), { recursive: true });
+    symlinkSync(join(project, 'plugin-0.1.0-removed', 'standards'), join(project, '.mizan', '.local', 'standards'), 'dir');
+    const result = spawnSync('node', [cliPath, 'init'], { cwd: project, env: { ...environment, CLAUDE_PROJECT_DIR: project }, encoding: 'utf8' });
+    assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+    assert.equal(realpathSync(join(project, '.mizan', '.local', 'standards')), realpathSync(join(pluginRoot, 'standards')));
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
 });

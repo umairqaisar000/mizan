@@ -71,6 +71,9 @@
   .todo .card.picked { border-color: #BCC9FB; background: #FAFBFF; box-shadow: 0 0 0 2px var(--blue-soft); }
   .todo .card.off { opacity: .5; cursor: default; }
   .search { margin: 0 10px 6px; }
+  .source { margin: 0 10px 6px; }
+  .source select { font-weight: 500; }
+  .chip.project { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
   .todo .card:hover { border-color: #CFCDC5; box-shadow: 0 3px 10px rgba(20,20,20,.06); }
   .snippet { font-size: 12.5px; color: var(--muted); margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .scrim { position: fixed; inset: 0; background: rgba(24, 25, 27, .18); opacity: 0; pointer-events: none; transition: opacity .18s; z-index: 20; }
@@ -92,7 +95,7 @@
   .tray { border-top: 1px solid rgba(0,0,0,.06); padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
   .tray .models { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
   .tray label { font-size: 11.5px; color: var(--muted); display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-  .tray select { width: 100%; min-width: 0; padding: 6px 28px 6px 10px; font-size: 13px; appearance: none; -webkit-appearance: none; cursor: pointer; text-overflow: ellipsis; background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%236B6E76' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center; }
+  .tray select, .source select { width: 100%; min-width: 0; padding: 6px 28px 6px 10px; font-size: 13px; appearance: none; -webkit-appearance: none; cursor: pointer; text-overflow: ellipsis; background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%236B6E76' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center; }
   .tray select:hover { border-color: #CFCDC5; }
   .tray .primary { width: 100%; padding: 9px; font-weight: 600; }
   .pr-link { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; white-space: nowrap; margin-top: 8px; padding: 8px 11px; border-radius: 8px; background: var(--ink); color: #fff; font-weight: 600; font-size: 13.5px; text-decoration: none; }
@@ -183,6 +186,7 @@
 <main id="app" class="board hidden">
   <section class="lane todo" aria-label="To do">
     <div class="lane-head"><span class="marker" style="background:var(--faint)"></span>To do<span class="count" id="todo-count"></span><span class="hint">from Linear</span></div>
+    <div class="source"><select id="source" aria-label="Which tickets to show"><option value="">My open tickets</option></select></div>
     <input type="search" class="search" id="search" placeholder="Search Linear" aria-label="Search Linear tickets">
     <div class="lane-body" id="todo"></div>
     <div class="tray" id="tray">
@@ -282,11 +286,11 @@ function renderTodo() {
   ]);
   const visible = ui.tickets.filter((ticket) => !busy.has(ticket.identifier));
   show('todo', [visible.map((ticket) => ticket.identifier), [...ui.selected.keys()], ui.ticketsLoaded], () => {
-    if (!ui.ticketsLoaded) return empty('Loading your tickets…');
-    if (!visible.length) return empty('No open tickets here. Try a search.');
+    if (!ui.ticketsLoaded) return empty('Loading tickets…');
+    if (!visible.length) return empty($('search').value.trim() ? 'Nothing matches this search.' : 'No open tickets here.');
     return visible.map((ticket) => `<div class="card ${ui.selected.has(ticket.identifier) ? 'picked' : ''}" data-action="view-ticket" data-ticket-id="${esc(ticket.identifier)}">
       <input type="checkbox" data-ticket="${esc(ticket.identifier)}" ${ui.selected.has(ticket.identifier) ? 'checked' : ''} aria-label="Pick ${esc(ticket.identifier)}">
-      <div style="min-width:0;flex:1"><div class="top"><span class="id">${esc(ticket.identifier)}</span>${ticket.priority && ticket.priority !== 'No priority' ? `<span class="chip">${esc(ticket.priority)}</span>` : ''}<span class="spacer"></span>${ticket.state ? `<span class="muted" style="font-size:12px">${esc(ticket.state)}</span>` : ''}</div><button class="title title-button" data-action="view-ticket" data-ticket-id="${esc(ticket.identifier)}">${esc(ticket.title)}</button>${ticket.description ? `<div class="snippet">${esc(plainText(ticket.description))}</div>` : ''}</div>
+      <div style="min-width:0;flex:1"><div class="top"><span class="id">${esc(ticket.identifier)}</span>${ticket.priority && ticket.priority !== 'No priority' ? `<span class="chip">${esc(ticket.priority)}</span>` : ''}${!$('source').value && ticket.project ? `<span class="chip project" title="${esc(ticket.project)}">${esc(ticket.project)}</span>` : ''}<span class="spacer"></span>${ticket.state ? `<span class="muted" style="font-size:12px">${esc(ticket.state)}</span>` : ''}</div><button class="title title-button" data-action="view-ticket" data-ticket-id="${esc(ticket.identifier)}">${esc(ticket.title)}</button>${ticket.description ? `<div class="snippet">${esc(plainText(ticket.description))}</div>` : ''}</div>
     </div>`).join('');
   });
   $('todo-count').textContent = visible.length;
@@ -552,6 +556,7 @@ function render() {
   $('connect').classList.toggle('hidden', state.linear.connected);
   $('app').classList.toggle('hidden', !state.linear.connected);
   if (!state.linear.connected) return;
+  if (!ui.projectsLoaded) loadProjects();
   if (!ui.ticketsLoaded && !loadTickets.running) loadTickets();
   const general = state.notes.filter((note) => !note.runId).slice(0, 1);
   show('notices', general, () => general.map((note) => `<div class="notice">${esc(note.text)}</div>`).join(''));
@@ -604,11 +609,34 @@ async function refresh() {
   }
 }
 
+async function loadProjects() {
+  ui.projectsLoaded = true;
+  try {
+    const { projects } = await api('GET', '/api/projects');
+    const saved = localStorage.getItem('mizan-source') ?? '';
+    $('source').innerHTML = '<option value="">My open tickets</option>'
+      + (projects.length ? `<optgroup label="Projects">${projects.map((project) => `<option value="${esc(project.id)}">${esc(project.name)}</option>`).join('')}</optgroup>` : '');
+    if (projects.some((project) => project.id === saved)) {
+      $('source').value = saved;
+      loadTickets();
+    }
+  } catch (error) {
+    ui.projectsLoaded = false;
+    toast(error.message);
+  }
+}
+
 async function loadTickets() {
   loadTickets.running = true;
+  const asked = loadTickets.asked = ($('source').value) + '|' + $('search').value.trim();
   try {
     const term = $('search').value.trim();
-    ui.tickets = (await api('GET', `/api/tickets${term ? `?q=${encodeURIComponent(term)}` : ''}`)).tickets;
+    const query = new URLSearchParams();
+    if (term) query.set('q', term);
+    if ($('source').value) query.set('project', $('source').value);
+    const tickets = (await api('GET', `/api/tickets${query.size ? `?${query}` : ''}`)).tickets;
+    if (asked !== loadTickets.asked) return;
+    ui.tickets = tickets;
   } catch (error) {
     ui.tickets = [];
     toast(error.message);
@@ -678,6 +706,12 @@ document.addEventListener('click', (event) => {
 });
 
 document.addEventListener('change', (event) => {
+  if (event.target.id === 'source') {
+    localStorage.setItem('mizan-source', event.target.value);
+    ui.ticketsLoaded = false;
+    renderTodo();
+    return loadTickets();
+  }
   const { ticket } = event.target.dataset;
   if (!ticket) return;
   event.target.checked ? ui.selected.set(ticket, ui.tickets.find((item) => item.identifier === ticket)) : ui.selected.delete(ticket);

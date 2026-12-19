@@ -10,7 +10,7 @@ function baseBranches(projectRoot) {
   const branches = listBaseBranches(projectRoot);
   return { branches, base: preferredBaseBranch(projectRoot, branches) };
 }
-import { forgetLinearKey, myOpenTickets, readLinearKey, saveLinearKey, searchTickets, whoAmI } from './linear.mjs';
+import { forgetLinearKey, myOpenTickets, openProjects, projectTickets, readLinearKey, saveLinearKey, searchTickets, whoAmI } from './linear.mjs';
 import { DEFAULT_LEAD_MODEL, DEFAULT_WORKER_MODEL, createBoard } from './runs.mjs';
 
 const PAGE = join(dirname(fileURLToPath(import.meta.url)), 'index.html');
@@ -72,7 +72,14 @@ export function startBoardServer({ projectRoot, pluginRoot, port, board = create
       const key = readLinearKey();
       if (!key) throw new Error('Connect Linear first.');
       const term = url.searchParams.get('q')?.trim();
-      return { tickets: term ? await searchTickets(key, term) : await myOpenTickets(key) };
+      const projectId = url.searchParams.get('project') || null;
+      if (term) return { tickets: await searchTickets(key, term, projectId) };
+      return { tickets: projectId ? await projectTickets(key, projectId) : await myOpenTickets(key) };
+    },
+    'GET /api/projects': async () => {
+      const key = readLinearKey();
+      if (!key) throw new Error('Connect Linear first.');
+      return { projects: await openProjects(key) };
     },
     'POST /api/start': ({ body }) => board.start(body.tickets, { leadModel: body.leadModel, workerModel: body.workerModel, baseBranch: body.baseBranch }),
     'POST /api/runs/:id/pull-request': ({ id }) => board.retryPullRequest(id),

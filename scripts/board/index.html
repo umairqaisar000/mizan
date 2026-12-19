@@ -108,7 +108,18 @@
   .park-offer { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 10px; font-size: 13px; }
   .park-offer div { flex: 1; display: flex; flex-direction: column; gap: 2px; }
   .park-offer span { color: var(--muted); }
-  .park-offer button { flex: none; }
+  .retest-button { display: block; width: 100%; margin-top: 10px; padding: 9px 12px; border: 0; border-radius: 8px; background: var(--ink); color: #fff; font: inherit; font-size: 13.5px; font-weight: 600; text-align: center; cursor: pointer; }
+  .retest-button:hover { background: #2C2E33; color: #fff; }
+  .retest-button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .quiet-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; white-space: nowrap; }
+  .quiet-actions .link { font-size: 12.5px; padding: 4px 0; }
+  .quiet-actions .link.faint { color: var(--faint); }
+  .label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .writing { display: inline-flex; align-items: center; gap: 6px; color: var(--blue); font-size: 12px; }
+  .writing[hidden] { display: none; }
+  .qa-form textarea:disabled { background: var(--soft); color: var(--muted); }
+  .park-offer .park-buttons { flex: none; display: flex; flex-direction: column; gap: 6px; }
+  .park-offer .park-buttons button { white-space: nowrap; }
   .parked-reason { margin-top: 6px; font-size: 13px; line-height: 1.45; }
   .qa-sent { margin-top: 8px; font-size: 12.5px; color: var(--muted); }
   .qa-form label { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; font-size: 12.5px; color: var(--muted); }
@@ -394,7 +405,7 @@ function answerBody(run) {
     <div class="muted" style="margin-top:6px">${esc(run.ticket.title)}</div>
     <h2 class="panel-title">${esc(question.question || question.text)}</h2>
     ${choices ? `<h4 class="section">Pick an answer</h4>${choices}` : '<p class="muted">The worker gave no options. Write your answer below.</p>'}
-    <div class="park-offer"><div><b>Waiting on someone else?</b><span>Park it. No worker runs until the Linear ticket gets a new comment or changes status, then it picks up from there.</span></div><button data-action="park" data-run="${run.id}">Wait for the ticket</button></div>
+    <div class="park-offer"><div><b>Waiting on someone else?</b><span>Ask QA to retest: posts a note, moves the ticket to QA and assigns it, then waits. Just wait: posts nothing. Either way no worker runs until the Linear ticket gets a comment or changes status.</span></div><div class="park-buttons"><button class="primary" data-action="open-qa" data-run="${run.id}">Ask QA to retest</button><button data-action="park" data-run="${run.id}">Just wait</button></div></div>
     ${question.lead ? '' : '<div class="thinking">The lead is looking at this…</div>'}
     ${leadNote(run)}
     <h4 class="section">What it has done so far</h4>
@@ -453,12 +464,14 @@ function openTicket(identifier) {
 
 async function openQa(runId) {
   const run = ui.state.runs.find((item) => item.id === runId);
-  if (run?.qa?.status !== 'draft') return;
+  const retest = ['needs-you', 'parked'].includes(run?.status);
+  if (!retest && run?.qa?.status !== 'draft') return;
+  const draft = retest ? run.retestNote : run.qa.note;
   ui.viewing = null;
   ui.answering = null;
   ui.qa = runId;
   $('panel').setAttribute('aria-label', `Note for QA on ${run.ticket.identifier}`);
-  $('panel-kind').textContent = 'No fix needed: note for QA';
+  $('panel-kind').textContent = retest ? 'Ask QA to retest' : 'No fix needed: note for QA';
   $('panel-body').innerHTML = `<div class="top"><span class="id">${esc(run.ticket.identifier)}</span></div><h2 class="panel-title">${esc(run.ticket.title)}</h2><p class="muted">Loading the people and statuses from Linear…</p>`;
   $('panel-foot').innerHTML = '';
   $('panel').classList.add('open');
@@ -472,17 +485,32 @@ async function openQa(runId) {
   }
   if (ui.qa !== runId) return;
   const options = (items, selected, placeholder) => `${selected ? '' : `<option value="" selected disabled>${placeholder}</option>`}${items.map((item) => `<option value="${esc(item.id)}" ${item.id === selected ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}`;
-  $('panel-body').innerHTML = `<div class="top"><span class="id">${esc(run.ticket.identifier)}</span><span class="chip amber">No fix needed</span></div>
+  $('panel-body').innerHTML = `<div class="top"><span class="id">${esc(run.ticket.identifier)}</span><span class="chip amber">${retest ? 'Retest' : 'No fix needed'}</span></div>
     <h2 class="panel-title">${esc(run.ticket.title)}</h2>
-    <p class="muted">The worker found nothing to change. Check its note, edit it if needed, then send. The board posts it as a comment on the ticket, moves the ticket and assigns it, under your name.</p>
+    <p class="muted">${retest
+      ? 'The board posts this as a comment on the ticket, moves the ticket and assigns it, under your name. The ticket then waits, with no worker running, until QA comments or changes its status.'
+      : 'The worker found nothing to change. Check its note, edit it if needed, then send. The board posts it as a comment on the ticket, moves the ticket and assigns it, under your name.'}</p>
     <div class="qa-form">
-      <label>Comment for QA<textarea id="qa-note">${esc(run.qa.note)}</textarea></label>
+      <label><span class="label-row">Comment for QA<span class="writing" id="qa-writing" ${draft ? 'hidden' : ''}><span class="live"></span>The lead is writing it from the ticket and the code…</span></span><textarea id="qa-note" ${draft ? '' : 'disabled placeholder="Writing the note…"'}>${esc(draft)}</textarea></label>
       <div class="row">
         <label>Assign to<select id="qa-reviewer">${options(choices.users, choices.defaults.reviewerId, 'Pick a person')}</select></label>
         <label>Move to<select id="qa-state">${options(choices.states, choices.defaults.stateId, 'Pick a status')}</select></label>
       </div>
     </div>`;
-  $('panel-foot').innerHTML = `<a href="${esc(run.ticket.url)}" target="_blank" rel="noopener">Open in Linear</a><span class="spacer"></span><button class="primary" id="qa-send" data-action="send-qa" data-run="${run.id}">Send to QA</button>`;
+  $('panel-foot').innerHTML = `<a href="${esc(run.ticket.url)}" target="_blank" rel="noopener">Open in Linear</a><span class="spacer"></span><button class="primary" id="qa-send" data-action="send-qa" data-run="${run.id}" ${draft ? '' : 'disabled'}>${retest ? 'Send to QA and wait' : 'Send to QA'}</button>`;
+  if (draft) return $('qa-note').focus();
+  try {
+    const { note } = await api('POST', `/api/runs/${run.id}/retest-note`);
+    if (ui.qa !== runId) return;
+    $('qa-note').value = note;
+  } catch (error) {
+    if (ui.qa !== runId) return;
+    toast(`The lead could not write the note: ${error.message}`);
+    $('qa-note').value = `Please retest ${run.ticket.identifier} on the latest build.\n\nWhat to check:\n1. \n\nWhat it should show:\n`;
+  }
+  $('qa-writing').hidden = true;
+  $('qa-note').disabled = false;
+  $('qa-send').disabled = false;
   $('qa-note').focus();
 }
 
@@ -537,7 +565,8 @@ function renderNext(runs) {
         ${cardTop(run, '<span class="chip">Parked</span>')}
         <div class="parked-reason">${esc(run.parked.reason.replace(/^\s*waiting for:\s*/i, 'Waiting for '))}</div>
         <div class="meta"><span>Wakes up when the Linear ticket gets a comment or changes status.</span></div>
-        <div class="actions"><button data-action="check-ticket" data-run="${run.id}">Check Linear now</button><button class="link" data-action="dismiss" data-run="${run.id}">Remove</button></div>
+        ${run.qa?.status === 'sent' ? `<div class="qa-sent">Retest asked: with ${esc(run.qa.reviewer?.name)} in ${esc(run.qa.state)}.</div>` : `<button class="retest-button qa-button" data-action="open-qa" data-run="${run.id}">Ask QA to retest</button>`}
+        <div class="quiet-actions"><button class="link" data-action="check-ticket" data-run="${run.id}">Check Linear now</button><button class="link faint" data-action="dismiss" data-run="${run.id}">Remove</button></div>
         ${details(run)}
       </div>`).join('');
   });

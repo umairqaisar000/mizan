@@ -156,7 +156,8 @@ export function startBoardServer({ projectRoot, pluginRoot, port, board = create
     },
     'POST /api/runs/:id/send-to-qa': async ({ body, id }) => {
       const run = board.snapshot().runs.find((candidate) => candidate.id === id);
-      if (run?.qa?.status !== 'draft') throw new Error('This ticket has no QA note waiting to be sent.');
+      const retest = ['needs-you', 'parked'].includes(run?.status);
+      if (!retest && run?.qa?.status !== 'draft') throw new Error('This ticket has no QA note waiting to be sent.');
       const note = String(body.note ?? '').trim();
       if (!note) throw new Error('Write the note for QA first.');
       const key = requireLinearKey();
@@ -170,6 +171,7 @@ export function startBoardServer({ projectRoot, pluginRoot, port, board = create
       return board.recordSentToQa(id, { note, reviewer, status: qaState.name });
     },
     'POST /api/runs/:id/park': ({ id }) => board.park(id),
+    'POST /api/runs/:id/retest-note': async ({ id }) => ({ note: await board.draftRetestNote(id) }),
     'POST /api/runs/:id/check': async ({ id }) => ({ woke: (await checkParkedRuns({ board, key: requireLinearKey(), only: id })).length > 0 }),
     'POST /api/runs/:id/pull-request': ({ id }) => board.retryPullRequest(id),
     'POST /api/runs/:id/answer': ({ body, id }) => board.answer(id, body.answer),

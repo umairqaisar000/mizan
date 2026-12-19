@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -567,6 +567,8 @@ test('sending to QA posts the reviewed note, sets the status and the reviewer in
   const runs = [
     { id: 'r1', status: 'done', ticket: { id: 'issue-9', identifier: 'ENG-9', team: 'ENG' }, qa: { status: 'draft', note: 'Draft.' } },
     { id: 'r2', status: 'done', ticket: { id: 'issue-8', identifier: 'ENG-8', team: 'ENG' }, pr: { status: 'open' } },
+    { id: 'r3', status: 'needs-you', ticket: { id: 'issue-7', identifier: 'ENG-7', team: 'ENG' } },
+    { id: 'r4', status: 'running', ticket: { id: 'issue-6', identifier: 'ENG-6', team: 'ENG' } },
   ];
   const board = { snapshot: () => ({ runs }), stopAll() {}, recordSentToQa: (id, sent) => recorded.push({ id, sent }) };
   const { url, token, stop } = await startBoardServer({ projectRoot, pluginRoot, port: 0, board });
@@ -593,6 +595,11 @@ test('sending to QA posts the reviewed note, sets the status and the reviewer in
     assert.deepEqual(recorded[0].sent.reviewer, { id: 'u-1', name: 'Amal' });
     assert.equal(recorded[0].sent.status, 'In QA Review');
 
+    assert.equal((await call('POST', 'api/runs/r4/send-to-qa', { note: 'Retest please.', reviewerId: 'u-1', stateId: 's-2' })).status, 400);
+    const retest = await call('POST', 'api/runs/r3/send-to-qa', { note: 'Retest on build 27.', reviewerId: 'u-1', stateId: 's-2' });
+    assert.equal(retest.status, 200, JSON.stringify(retest.body));
+    assert.equal(recorded[1].id, 'r3');
+
     const again = await call('GET', 'api/qa-choices?team=ENG');
     assert.equal(again.body.defaults.reviewerId, 'u-1');
     assert.equal(statSync(join(home, 'board.json')).mode & 0o777, 0o600);
@@ -616,7 +623,14 @@ if (args.includes('--json-schema')) {
     { identifier: 'ENG-31', kind: 'fix', model: 'sonnet', wave: 1, likelyFiles: ['a.js'], risk: 'low', note: '' },
     { identifier: 'ENG-32', kind: 'fix', model: 'sonnet', wave: 1, likelyFiles: ['b.js'], risk: 'low', note: '' },
   ], conflicts: [] };
-  say({ type: 'result', is_error: false, total_cost_usd: 0.1, structured_output: schema.required.includes('tickets') ? plan : { suggestion: '', reason: '', notes: [] } });
+  const prompt = args[args.indexOf('-p') + 1];
+  if (schema.required.includes('note')) {
+    appendFileSync(process.env.LEAD_NOTES_LOG, process.cwd() + '\\n');
+    const heard = ['still not fixed', 'Waiting for', 'Please retest'].filter((text) => prompt.includes(text)).join(' + ');
+    say({ type: 'result', is_error: false, total_cost_usd: 0.1, structured_output: { note: 'Please retest on build 27. Heard: ' + heard } });
+  } else {
+    say({ type: 'result', is_error: false, total_cost_usd: 0.1, structured_output: schema.required.includes('tickets') ? plan : { suggestion: '', reason: '', notes: [] } });
+  }
 } else {
   const cli = ${JSON.stringify(cli)};
   const run = (...cliArgs) => execFileSync(process.execPath, [cli, ...cliArgs], { env: process.env, stdio: 'ignore' });
@@ -693,6 +707,69 @@ test('a ticket waiting on someone else is parked, not asked again, and wakes onl
     linearIssue = { ...linearIssue, state: { name: 'Done' } };
     assert.deepEqual((await checkParkedRuns({ board, key: 'lin_key' })).sort(), ['ENG-31', 'ENG-32']);
     assert.throws(() => board.wake(byTicket('ENG-31').id, 'x'), /not parked/);
+    board.stopAll();
+  } finally {
+    delete process.env.MIZAN_LINEAR_API;
+    linear.close();
+    rmSync(sandbox, { recursive: true, force: true });
+    rmSync(`${sandbox}.mizan-worktrees`, { recursive: true, force: true });
+  }
+});
+
+test('asking QA to retest posts the note, moves the ticket to QA, and parks it until QA answers, ignoring our own change', async () => {
+  const sandbox = mkdtempSync(join(tmpdir(), 'mizan-board-retest-'));
+  const shop = join(sandbox, 'shop');
+  const waitingClaude = join(sandbox, 'waiting-claude.cjs');
+  writeFileSync(waitingClaude, WAITING_CLAUDE);
+  chmodSync(waitingClaude, 0o755);
+  mkdirSync(shop);
+  const inShop = (...args) => execFileSync('git', args, { cwd: shop, encoding: 'utf8' }).trim();
+  inShop('init', '-q', '-b', 'main');
+  inShop('config', 'user.name', 'Board Person');
+  inShop('config', 'user.email', 'board@example.com');
+  writeFileSync(join(shop, 'package.json'), JSON.stringify({ name: 'shop', type: 'module' }));
+  execFileSync(process.execPath, [cli, 'init'], { cwd: shop, stdio: 'ignore', env: { ...process.env, CLAUDE_PROJECT_DIR: shop } });
+  inShop('add', '-A');
+  inShop('commit', '-q', '-m', 'start');
+  let linearIssue = { state: { name: 'QA failed' }, comments: { nodes: [{ body: 'still not fixed', createdAt: '2026-12-17T10:32:20Z', user: { name: 'Fareena' } }] } };
+  const linear = createHttpServer((request, response) => {
+    request.resume();
+    request.on('end', () => {
+      response.setHeader('content-type', 'application/json');
+      response.end(JSON.stringify({ data: { issue: linearIssue } }));
+    });
+  });
+  await new Promise((resolveListen) => linear.listen(0, '127.0.0.1', resolveListen));
+  process.env.MIZAN_LINEAR_API = `http://127.0.0.1:${linear.address().port}/graphql`;
+  try {
+    const board = createBoard({ projectRoot: shop, pluginRoot, claudeCommand: waitingClaude });
+    process.env.LEAD_NOTES_LOG = join(sandbox, 'lead-notes.log');
+    board.start([{ id: 'issue-ENG-32', identifier: 'ENG-32', title: 'Ticket ENG-32', description: '', url: 'https://linear.app/x/ENG-32', team: 'ENG', comments: [{ author: 'Fareena', at: '2026-12-17T10:32:20Z', body: 'still not fixed' }] }], { leadModel: 'opus', workerModel: 'sonnet' });
+    const run = () => board.snapshot().runs[0];
+    await waitFor(() => run()?.status === 'needs-you', 'the question');
+    assert.equal(run().retestNote, '');
+    const [first, second] = await Promise.all([board.draftRetestNote(run().id), board.draftRetestNote(run().id)]);
+    assert.equal(first, 'Please retest on build 27. Heard: still not fixed');
+    assert.equal(second, first);
+    assert.equal(await board.draftRetestNote(run().id), first);
+    assert.equal(run().retestNote, first);
+    assert.deepEqual(readFileSync(process.env.LEAD_NOTES_LOG, 'utf8').trim().split('\n'), [realpathSync(run().worktree)]);
+    writeFileSync(join(run().worktree, '.mizan', '.local', 'qa-note.md'), 'Worker note: retest on build 28.\n');
+    assert.equal(run().retestNote, 'Worker note: retest on build 28.');
+    assert.equal(await board.draftRetestNote(run().id), 'Worker note: retest on build 28.');
+
+    board.recordSentToQa(run().id, { note: 'Please retest on build 27.', reviewer: { id: 'u-1', name: 'Fareena' }, status: 'In QA Review' });
+    assert.equal(run().status, 'parked');
+    assert.match(run().parked.reason, /^Waiting for: Fareena to retest in In QA Review/);
+    assert.equal(run().qa.status, 'sent');
+
+    const sentAt = run().qa.sentAt;
+    linearIssue = { state: { name: 'In QA Review' }, comments: { nodes: [...linearIssue.comments.nodes, { body: 'Please retest on build 27.', createdAt: new Date(Date.parse(sentAt) - 500).toISOString(), user: { name: 'Board Person' } }] } };
+    assert.deepEqual(await checkParkedRuns({ board, key: 'lin_key' }), []);
+    assert.equal(run().status, 'parked');
+
+    linearIssue = { ...linearIssue, state: { name: 'QA failed' } };
+    assert.deepEqual(await checkParkedRuns({ board, key: 'lin_key' }), ['ENG-32']);
     board.stopAll();
   } finally {
     delete process.env.MIZAN_LINEAR_API;

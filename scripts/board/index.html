@@ -7,33 +7,46 @@
 <title>Mizan board</title>
 <style>
   :root {
-    --bg: #F7F7F4; --lane: #EFEEE9; --card: #FFFFFF; --ink: #18191B; --muted: #6B6E76; --faint: #9EA1A8; --line: #E4E2DC; --soft: #F4F3EF;
-    --blue: #3157F5; --blue-soft: #EDF1FF; --green: #16804A; --green-soft: #E8F5EE; --amber: #B45309; --amber-soft: #FFF5E3; --red: #C4302B; --red-soft: #FDEDED;
-    --shadow: 0 1px 2px rgba(20, 20, 20, .05), 0 1px 1px rgba(20, 20, 20, .03);
+    --bg: #FAFAFA; --lane: #F4F4F5; --card: #FFFFFF; --ink: #09090B; --muted: #71717A; --faint: #A1A1AA; --line: #E4E4E7; --soft: #F4F4F5; --strong-line: #D4D4D8;
+    --pine: #18181B; --pine-hover: #27272A; --pine-soft: #F4F4F5;
+    --blue: #2563EB; --blue-soft: #EFF6FF; --green: #15803D; --green-soft: #F0FDF4; --amber: #B45309; --amber-soft: #FFFBEB; --red: #DC2626; --red-soft: #FEF2F2;
+    --call: #EA580C; --call-soft: #FFF7ED;
+    --shadow: 0 1px 2px 0 rgba(0, 0, 0, .05);
     --mono: ui-monospace, "SF Mono", Menlo, monospace;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 Inter, ui-sans-serif, -apple-system, "Segoe UI", sans-serif; display: flex; flex-direction: column; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 Inter, "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01"; display: flex; flex-direction: column; }
   button, input, select { font: inherit; color: inherit; }
-  button { cursor: pointer; border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 6px 12px; transition: background .12s, border-color .12s; }
-  button:hover { background: var(--soft); border-color: #D2D0C9; }
-  button:disabled { opacity: .4; cursor: default; }
-  button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
-  button.primary:hover { background: #2C2E32; }
-  button.link { border: 0; background: none; padding: 0; color: var(--muted); }
+  button { cursor: pointer; border: 1px solid var(--line); background: var(--card); border-radius: 6px; min-height: 32px; padding: 0 12px; font-size: 13px; font-weight: 500; box-shadow: var(--shadow); transition: background .15s, border-color .15s, color .15s; }
+  button:hover { background: var(--soft); }
+  button:disabled { opacity: .5; cursor: default; pointer-events: none; }
+  button.primary { background: var(--pine); color: #FAFAFA; border-color: var(--pine); }
+  button.primary:hover { background: var(--pine-hover); border-color: var(--pine-hover); }
+  button.danger-quiet { color: var(--red); }
+  button.danger-quiet:hover { background: var(--red-soft); border-color: #FECACA; }
+  button.link { border: 0; background: none; padding: 0; min-height: 0; box-shadow: none; color: var(--muted); font-weight: 500; }
   button.link:hover { color: var(--ink); text-decoration: underline; }
-  input, select { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 7px 10px; outline: none; }
-  input:focus, select:focus { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
-  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  input, select { border: 1px solid var(--line); background: var(--card); border-radius: 6px; height: 36px; padding: 0 12px; outline: none; box-shadow: var(--shadow); }
+  input:focus, select:focus { border-color: #A1A1AA; box-shadow: 0 0 0 3px rgba(161, 161, 170, .25); }
+  input[type=checkbox] { height: auto; box-shadow: none; }
+  :focus-visible { outline: 2px solid #A1A1AA; outline-offset: 2px; }
   .muted { color: var(--muted); }
-  .id { font-family: var(--mono); font-size: 11.5px; color: var(--muted); letter-spacing: -.1px; white-space: nowrap; }
+  .id { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
   .spacer { flex: 1; }
 
-  header { display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: var(--card); border-bottom: 1px solid var(--line); flex: none; }
-  .logo { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; }
-  .logo svg { width: 21px; height: 21px; }
-  .project { color: var(--muted); }
+  header { display: flex; align-items: center; gap: 14px; height: 56px; padding: 0 20px; background: var(--card); border-bottom: 1px solid var(--line); flex: none; }
+  .logo { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 15px; letter-spacing: -.2px; }
+  .logo svg { width: 28px; height: 28px; padding: 5px; border-radius: 7px; background: var(--pine); color: #fff; }
+  #project { color: var(--muted); font-size: 13px; padding-left: 14px; border-left: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 60px; max-width: 22vw; direction: rtl; text-align: left; }
+  .logo, .tally, .head-meta { flex: none; white-space: nowrap; }
+  .tally { display: flex; gap: 6px; }
+  .tally button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 6px; font-size: 12.5px; color: var(--muted); background: var(--card); border-color: var(--line); box-shadow: none; }
+  .tally button b { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .tally button.hot { background: var(--call-soft); border-color: #FED7AA; color: #9A3412; }
+  .tally button.hot b { color: #C2410C; }
+  .tally button.hot:hover { background: #FFEDD5; }
+  .tally button:hover { background: var(--soft); }
   .head-meta { display: flex; align-items: center; gap: 16px; font-size: 13px; color: var(--muted); }
   .head-meta b { color: var(--ink); font-weight: 600; }
   .linked { display: inline-flex; align-items: center; gap: 6px; }
@@ -43,76 +56,100 @@
   .shimmer.blue-text { background-image: linear-gradient(90deg, var(--blue) 0%, var(--blue) 40%, #A9B8F5 50%, var(--blue) 60%, var(--blue) 100%); }
   @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
   @media (prefers-reduced-motion: reduce) { .shimmer { animation: none; color: var(--muted); background: none; } .shimmer.blue-text { color: var(--blue); } }
-  .now { display: inline-flex; align-items: center; gap: 7px; max-width: 46vw; font-size: 12.5px; color: var(--blue); white-space: nowrap; overflow: hidden; }
+  .now { display: inline-flex; align-items: center; gap: 8px; max-width: 38vw; height: 28px; font-size: 12.5px; color: var(--blue); white-space: nowrap; overflow: hidden; padding: 0 10px; border-radius: 6px; border: 1px solid #DBEAFE; background: var(--blue-soft); }
   .now[hidden] { display: none; }
   .now span:last-child { overflow: hidden; text-overflow: ellipsis; }
-  .notice .close-note { margin-left: auto; flex: none; border: 0; background: none; color: inherit; opacity: .6; font-size: 16px; line-height: 1; padding: 2px 4px; }
+  .notice .close-note { margin-left: auto; flex: none; border: 0; background: none; color: inherit; opacity: .6; font-size: 16px; line-height: 1; padding: 2px 4px; min-height: 0; box-shadow: none; }
   .notice .close-note:hover { opacity: 1; background: none; }
   .hold { margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: #FFF6E5; color: #8A5300; font-size: 13px; line-height: 1.45; }
   .hold[hidden] { display: none; }
   .hold b { display: block; margin-bottom: 2px; }
-  .notice { margin: 14px 20px 0; padding: 9px 14px; border-radius: 10px; background: var(--blue-soft); color: #2341C4; font-size: 13px; display: flex; gap: 10px; align-items: center; flex: none; }
+  .notice { margin: 12px 20px 0; padding: 10px 14px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); color: var(--ink); font-size: 13px; display: flex; gap: 10px; align-items: center; flex: none; }
 
-  .board { flex: 1; display: grid; grid-template-columns: minmax(250px, 1.15fr) repeat(4, minmax(205px, 1fr)); gap: 12px; padding: 14px 20px 20px; overflow-x: auto; min-height: 0; }
-  .lane { background: var(--lane); border-radius: 14px; display: flex; flex-direction: column; min-height: 0; }
-  .lane-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; font-weight: 600; font-size: 13px; }
+  .board { flex: 1; display: grid; grid-template-columns: minmax(280px, 1.2fr) repeat(4, minmax(230px, 1fr)); gap: 12px; padding: 16px 20px 20px; overflow-x: auto; min-height: 0; }
+  .lane { background: var(--lane); border-radius: 10px; display: flex; flex-direction: column; min-height: 0; }
+  .lane.todo { background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); }
+  .lane-head { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; font-weight: 600; font-size: 13px; }
   .lane-head .marker { width: 8px; height: 8px; border-radius: 50%; }
-  .lane-head .count { font-weight: 500; color: var(--muted); font-size: 12px; background: rgba(0,0,0,.05); border-radius: 999px; padding: 0 7px; }
+  .lane-head .count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 6px; background: rgba(9, 9, 11, .06); color: var(--muted); font-weight: 500; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .lane-head .count:empty { display: none; }
   .lane-head .hint { margin-left: auto; font-weight: 400; color: var(--faint); font-size: 12px; }
-  .lane-body { flex: 1; overflow-y: auto; padding: 4px 10px 12px; display: flex; flex-direction: column; gap: 8px; }
-  .lane.attention { background: #FBEFD9; }
-  .lane.attention .lane-head { color: #7A3A05; }
-  .lane-empty { color: var(--faint); font-size: 13px; text-align: center; padding: 22px 10px; border: 1.5px dashed rgba(0,0,0,.08); border-radius: 10px; }
+  .lane-body { flex: 1; overflow-y: auto; padding: 0 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .lane.attention { background: var(--lane); }
+  .lane.attention .lane-head { color: var(--ink); }
+  .lane.attention .lane-head .count { color: #fff; background: var(--call); }
+  .lane-empty { color: var(--muted); font-size: 12.5px; line-height: 1.5; padding: 16px 14px; border: 1px dashed var(--strong-line); border-radius: 8px; }
 
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; box-shadow: var(--shadow); transition: border-color .12s, box-shadow .12s; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; box-shadow: var(--shadow); transition: border-color .15s; }
   .card.clickable { cursor: pointer; }
-  .card.clickable:hover { border-color: #CFCDC5; box-shadow: 0 3px 10px rgba(20,20,20,.06); }
-  .card .top { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
-  .card .title { font-weight: 500; line-height: 1.35; }
-  .card .meta { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--muted); }
-  .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; padding: 1px 8px; border-radius: 999px; background: var(--soft); color: var(--muted); white-space: nowrap; }
-  .chip.blue { background: var(--blue-soft); color: var(--blue); }
-  .chip.green { background: var(--green-soft); color: var(--green); }
-  .chip.amber { background: var(--amber-soft); color: var(--amber); }
-  .chip.red { background: var(--red-soft); color: var(--red); }
+  .card.clickable:hover { border-color: var(--strong-line); }
+  .card .top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+  .repo-name { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 55%; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .repo-name svg { flex: none; width: 13px; height: 13px; }
+  .repo-name span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .faint-dot { width: 3px; height: 3px; border-radius: 50%; background: var(--faint); flex: none; }
+  .card .top { flex-wrap: nowrap; }
+  .card { container-type: inline-size; }
+  @container (max-width: 270px) { .card .top:has(.chip) .repo-name { display: none; } }
+  .card .title { font-weight: 500; font-size: 14px; line-height: 1.4; }
+  .card .meta { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--muted); white-space: nowrap; min-width: 0; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: #3F3F46; font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .chip.blue { background: var(--blue-soft); border-color: #DBEAFE; color: #1D4ED8; }
+  .chip.pine { background: var(--soft); border-color: var(--line); color: var(--ink); }
+  .chip.green { background: var(--green-soft); border-color: #BBF7D0; color: var(--green); }
+  .chip.amber { background: var(--amber-soft); border-color: #FDE68A; color: var(--amber); }
+  .chip.red { background: var(--red-soft); border-color: #FECACA; color: #B91C1C; }
   .live { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: pulse 1.4s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .3; } }
 
-  .todo .card { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; padding: 10px 12px; }
-  .todo .card input { margin: 2px 0 0; width: 16px; height: 16px; accent-color: var(--blue); flex: none; }
-  .todo .card.picked { border-color: #BCC9FB; background: #FAFBFF; box-shadow: 0 0 0 2px var(--blue-soft); }
+  .todo .card { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; padding: 12px; box-shadow: none; }
+  .todo .card input { margin: 3px 0 0; width: 16px; height: 16px; accent-color: var(--pine); flex: none; }
+  .todo .card.picked { border-color: #A1A1AA; background: #FAFAFA; }
   .todo .card.off { opacity: .5; cursor: default; }
-  .search { margin: 0 10px 6px; }
-  .source { margin: 0 10px 6px; }
+  .search { flex: none; margin: 0 12px 12px; }
+  .source { flex: none; margin: 0 12px 8px; }
   .source select { font-weight: 500; }
-  .chip.project { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
-  .chip.repo { background: #EEF1F8; color: #3A4A78; font-family: var(--mono); font-size: 11px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
-  .repo-line { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--muted); }
-  .repo-line select { flex: 1; min-width: 0; font-size: 12px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); font-family: var(--mono); }
+  .chip.project { min-width: 0; max-width: 130px; overflow: hidden; text-overflow: ellipsis; display: inline-block; line-height: 20px; }
+  .todo .card .top { flex-wrap: nowrap; min-width: 0; height: 22px; margin-bottom: 4px; }
+  .priority, .state { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .todo .card .top .state { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .todo .card .top .id, .todo .card .top .priority { flex: none; }
+  .project-name { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .repo-line .project-name + .repo-name::before { content: ""; width: 3px; height: 3px; margin-right: 4px; border-radius: 50%; background: var(--faint); flex: none; }
+  .repo-line .repo-name { max-width: none; flex: 0 1 auto; }
+  .card .meta button { flex: none; height: 28px; min-height: 28px; padding: 0 10px; font-size: 12.5px; }
+  .card .meta.sentence { white-space: normal; line-height: 1.45; }
+  .card .meta.run-meta { flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; }
+  .run-meta .facts { flex: 1 0 auto; display: flex; align-items: center; gap: 8px; }
+  .chip.repo { max-width: 150px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+  .repo-line { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .repo-line select { flex: 1; min-width: 0; height: 28px; font-size: 12px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); box-shadow: none; }
   .bases { display: flex; flex-direction: column; gap: 8px; }
   .bases:empty { display: none; }
   .repo-list { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
   .repo-choice { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); text-align: left; font: inherit; cursor: pointer; }
-  .repo-choice:hover { border-color: var(--blue); background: var(--blue-soft); }
+  .repo-choice:hover { border-color: var(--strong-line); background: var(--soft); }
   .repo-choice .name { font-family: var(--mono); font-size: 13.5px; color: var(--ink); }
   .repo-choice .path { display: block; font-size: 12px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .repo-choice .chip { flex: none; }
   .repo-row { display: flex; align-items: center; gap: 8px; }
   .repo-row .repo-choice[disabled] { cursor: default; opacity: .6; }
   .repo-row .repo-choice[disabled]:hover { border-color: var(--line); background: var(--card); }
-  .repo-row > button:last-child { flex: none; font-size: 12.5px; }
-  .todo .card:hover { border-color: #CFCDC5; box-shadow: 0 3px 10px rgba(20,20,20,.06); }
-  .snippet { font-size: 12.5px; color: var(--muted); margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .repo-row > button + button { flex: none; }
+  .todo .card:hover { border-color: var(--strong-line); }
+  .snippet { font-size: 12.5px; line-height: 1.45; color: var(--muted); margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .scrim { position: fixed; inset: 0; background: rgba(24, 25, 27, .18); opacity: 0; pointer-events: none; transition: opacity .18s; z-index: 20; }
   .scrim.open { opacity: 1; pointer-events: auto; }
-  .title-button { all: unset; display: block; font-weight: 500; line-height: 1.35; cursor: pointer; }
-  .title-button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
-  .panel { visibility: hidden; position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100vw); background: var(--card); box-shadow: -8px 0 30px rgba(0,0,0,.08); transform: translateX(100%); transition: transform .22s ease, visibility .22s; z-index: 21; display: flex; flex-direction: column; }
+  .title-button { all: unset; display: block; font-size: 14px; font-weight: 500; line-height: 1.4; cursor: pointer; }
+  .title-button:focus-visible { outline: 2px solid #A1A1AA; outline-offset: 2px; border-radius: 4px; }
+  .panel { visibility: hidden; position: fixed; top: 0; right: 0; bottom: 0; width: min(540px, 100vw); background: var(--card); border-left: 1px solid var(--line); box-shadow: 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -4px rgba(0,0,0,.1); transform: translateX(100%); transition: transform .3s cubic-bezier(.32,.72,0,1), visibility .3s; z-index: 21; display: flex; flex-direction: column; }
   .panel.open { transform: none; visibility: visible; transition: transform .22s ease, visibility 0s; }
-  .panel-head { display: flex; align-items: center; padding: 14px 22px; border-bottom: 1px solid var(--soft); }
-  .panel-body { flex: 1; overflow-y: auto; padding: 18px 22px; }
-  .panel-title { font-size: 20px; line-height: 1.3; margin: 8px 0 14px; }
-  .panel-body .top { flex-wrap: wrap; }
+  .panel-head { display: flex; align-items: center; height: 56px; padding: 0 24px; border-bottom: 1px solid var(--line); }
+  .panel-body { flex: 1; overflow-y: auto; padding: 20px 24px; }
+  .panel-title { font-size: 18px; font-weight: 600; letter-spacing: -.2px; line-height: 1.35; margin: 10px 0 16px; }
+  .panel-body .top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  #panel-close { min-height: 32px; padding: 0 10px; border-radius: 6px; color: var(--muted); }
+  #panel-close:hover { background: var(--soft); color: var(--ink); text-decoration: none; }
   .ticket-text { font-size: 14.5px; line-height: 1.6; color: #2A2C30; }
   .ticket-text p { margin: 0 0 10px; }
   .ticket-image { display: block; max-width: 100%; max-height: 360px; width: auto; min-height: 40px; margin: 4px 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--soft); cursor: zoom-in; }
@@ -120,23 +157,27 @@
   .ticket-text h3 { font-size: 15px; margin: 16px 0 6px; }
   .ticket-text ul, .ticket-text ol { margin: 0 0 10px; padding-left: 22px; }
   .ticket-text code { font-family: var(--mono); font-size: 12.5px; background: var(--soft); padding: 1px 5px; border-radius: 4px; }
-  .panel-foot { display: flex; align-items: center; gap: 12px; padding: 14px 22px; border-top: 1px solid var(--soft); }
-  .tray { border-top: 1px solid rgba(0,0,0,.06); padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .panel-foot { display: flex; align-items: center; gap: 8px; padding: 14px 24px; border-top: 1px solid var(--line); }
+  .tray { flex: none; border-top: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 12px; }
   .tray .models { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
-  .tray label { font-size: 11.5px; color: var(--muted); display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-  .tray select, .source select { width: 100%; min-width: 0; padding: 6px 28px 6px 10px; font-size: 13px; appearance: none; -webkit-appearance: none; cursor: pointer; text-overflow: ellipsis; background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%236B6E76' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center; }
-  .tray select:hover { border-color: #CFCDC5; }
-  .tray .primary { width: 100%; padding: 9px; font-weight: 600; }
-  .pr-link { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; white-space: nowrap; margin-top: 8px; padding: 8px 11px; border-radius: 8px; background: var(--ink); color: #fff; font-weight: 600; font-size: 13.5px; text-decoration: none; }
-  .pr-link:hover { background: #2C2E33; }
-  .pr-link span { font-weight: 400; font-size: 12px; opacity: .75; }
+  .tray label { font-size: 12px; font-weight: 500; color: var(--muted); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .tray select, .source select { width: 100%; min-width: 0; height: 36px; padding: 0 32px 0 12px; font-size: 13px; appearance: none; -webkit-appearance: none; cursor: pointer; text-overflow: ellipsis; background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2371717A' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center; }
+  .tray select:hover, .source select:hover { border-color: var(--strong-line); }
+  .tray .primary { width: 100%; min-height: 36px; }
+  .pr-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 32px; white-space: nowrap; margin-top: 10px; padding: 0 12px; border-radius: 6px; background: var(--pine); color: #FAFAFA; font-weight: 500; font-size: 13px; text-decoration: none; box-shadow: var(--shadow); }
+  .pr-link:hover { background: var(--pine-hover); text-decoration: none; }
+  .pr-link span { font-weight: 400; font-size: 12px; color: #A1A1AA; }
   .meta code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .qa-button { width: 100%; border: 0; cursor: pointer; text-align: left; font: inherit; font-weight: 600; font-size: 13.5px; }
+  .qa-button { width: 100%; border: 0; cursor: pointer; text-align: left; font: inherit; font-weight: 500; font-size: 13px; }
+  .skip-offer { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 4px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); font-size: 13px; }
+  .skip-offer > span { color: var(--muted); line-height: 1.5; }
+  .skip-offer .files { margin: 0; }
+  .skip-offer .files code { background: var(--card); border: 1px solid var(--line); }
   .park-offer { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 10px; font-size: 13px; }
   .park-offer div { flex: 1; display: flex; flex-direction: column; gap: 2px; }
   .park-offer span { color: var(--muted); }
-  .retest-button { display: block; width: 100%; margin-top: 10px; padding: 9px 12px; border: 0; border-radius: 8px; background: var(--ink); color: #fff; font: inherit; font-size: 13.5px; font-weight: 600; text-align: center; cursor: pointer; }
-  .retest-button:hover { background: #2C2E33; color: #fff; }
+  .retest-button { display: block; width: 100%; height: 32px; margin-top: 10px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--pine); color: #FAFAFA; font: inherit; font-size: 13px; font-weight: 500; text-align: center; cursor: pointer; }
+  .retest-button:hover { background: var(--pine-hover); color: #fff; }
   .retest-button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
   .quiet-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; white-space: nowrap; }
   .quiet-actions .link { font-size: 12.5px; padding: 4px 0; }
@@ -154,35 +195,34 @@
   .qa-form .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .qa-form select { width: 100%; }
   .pr-error { margin-top: 6px; font-size: 12.5px; color: var(--red); }
-  .tray .primary:disabled { background: transparent; color: var(--muted); border: 1.5px dashed #CFCDC5; opacity: 1; font-weight: 500; }
+  .tray .primary:disabled { background: transparent; color: var(--muted); border: 1px dashed var(--strong-line); box-shadow: none; opacity: 1; }
 
-  .progress { margin-top: 10px; }
-  .progress .bar { height: 4px; border-radius: 3px; background: var(--soft); overflow: hidden; }
-  .progress .fill { height: 100%; background: var(--blue); border-radius: 3px; transition: width .4s ease; }
-  .progress .label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 5px; }
-  .doing { font-size: 12px; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .progress { margin-top: 12px; }
+  .progress .bar { height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; }
+  .progress .fill { height: 100%; background: var(--pine); border-radius: 999px; transition: width .4s ease; }
+  .progress .label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.3; }
+  .doing { font-size: 12px; margin-top: 2px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .lead-note { margin-top: 8px; font-size: 12px; color: var(--amber); background: var(--amber-soft); border-radius: 6px; padding: 5px 8px; }
 
-  .ask { border-left: 3px solid var(--amber); }
   .ask .question { font-weight: 600; margin: 4px 0 8px; white-space: pre-wrap; }
-  .choice { display: block; width: 100%; text-align: left; padding: 7px 10px; margin-bottom: 6px; font-size: 13px; }
-  .choice:hover { border-color: var(--blue); background: var(--blue-soft); }
+  .choice { display: block; width: 100%; text-align: left; padding: 8px 12px; margin-bottom: 8px; font-size: 13px; }
+  .choice:hover { border-color: var(--strong-line); background: var(--soft); }
   .choice .tag { display: block; font-size: 11px; color: var(--blue); margin-top: 1px; }
   .choice .why { display: block; font-size: 12px; color: var(--muted); }
   .own { display: flex; gap: 6px; margin-top: 2px; }
-  .own input { flex: 1; min-width: 0; font-size: 13px; padding: 6px 9px; }
-  .own button { padding: 6px 10px; font-size: 13px; }
+  .own input { flex: 1; min-width: 0; font-size: 13px; }
+  .own button { flex: none; }
   .thinking { font-size: 12px; color: var(--faint); margin-bottom: 6px; }
   .ask .question.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .pick-line { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 3px; }
   .pick-line span { display: inline-block; min-width: 50px; color: var(--muted); }
-  .answer-button { width: 100%; margin-top: 8px; padding: 7px; font-weight: 600; }
+  .answer-button { width: 100%; margin-top: 10px; }
   .panel .choice { padding: 12px 14px; margin-bottom: 8px; border-radius: 10px; font-size: 14.5px; }
   .panel .choice-text { display: block; font-weight: 500; }
   .panel .choice .tag { display: inline-block; margin-top: 6px; padding: 1px 8px; border-radius: 999px; background: var(--blue-soft); font-size: 11.5px; }
   .panel .choice .why { margin-top: 3px; font-size: 13px; }
   .panel .lead-note { font-size: 13px; padding: 8px 10px; margin-bottom: 4px; }
-  .section { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 20px 0 8px; }
+  .section { font-size: 13px; font-weight: 650; color: var(--ink); margin: 22px 0 8px; }
   .steps { margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 1.55; }
   .files { display: flex; flex-wrap: wrap; gap: 6px; }
   .files code { font-family: var(--mono); font-size: 12px; background: var(--soft); padding: 2px 7px; border-radius: 5px; }
@@ -194,7 +234,7 @@
   .own.big button { padding: 9px 16px; }
 
   .details { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--soft); font-size: 12.5px; }
-  .details h4 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--faint); }
+  .details h4 { margin: 0 0 4px; font-size: 12px; font-weight: 650; color: var(--muted); }
   .details ul { margin: 0 0 10px; padding-left: 16px; }
   .details li { margin-bottom: 3px; }
   .details code { font-family: var(--mono); font-size: 11.5px; background: var(--soft); padding: 1px 5px; border-radius: 4px; }
@@ -206,17 +246,50 @@
   .connect h2 { margin: 0 0 6px; font-size: 18px; }
   .connect input { width: 100%; margin: 10px 0 6px; }
   .error { color: var(--red); font-size: 13px; min-height: 18px; margin-bottom: 6px; }
-  .toast { position: fixed; bottom: 20px; left: 50%; transform: translate(-50%, 80px); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 10px; transition: transform .2s; z-index: 10; font-size: 13px; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translate(-50%, 80px); background: var(--pine); color: #fff; padding: 10px 16px; border-radius: 10px; transition: transform .2s; z-index: 10; font-size: 13px; }
   .toast.show { transform: translate(-50%, 0); }
   .hidden { display: none !important; }
-  a { color: var(--blue); text-decoration: none; }
+  .rail { display: flex; gap: 3px; margin-top: 12px; }
+  .rail .seg { flex: 1; height: 4px; border-radius: 999px; background: var(--line); }
+  .rail .seg.pass { background: #22C55E; }
+  .rail .seg.fail { background: var(--red); }
+  .rail .seg.skip { background: var(--line); }
+  .rail.checking .seg { animation: weigh 1.4s ease-in-out infinite; animation-delay: calc(var(--i) * .14s); }
+  @keyframes weigh { 0%, 100% { background: var(--line); } 40% { background: #A1A1AA; } }
+  @media (prefers-reduced-motion: reduce) { .rail.checking .seg { animation: none; background: #A1A1AA; } }
+  .rail-label { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .rail-label > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .rail-label button.link { font-size: 12px; }
+  .card.checking { border-color: var(--line); }
+  .failed-list { margin: 8px 0 0; padding: 0; list-style: none; font-size: 12.5px; }
+  .failed-list li { padding: 1px 0; color: var(--red); }
+  .check-list { margin: 6px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--soft); }
+  .check-row { display: grid; grid-template-columns: 22px 1fr auto; gap: 4px 10px; padding: 12px 0; border-bottom: 1px solid var(--soft); }
+  .check-row .mark { width: 18px; height: 18px; border-radius: 6px; display: grid; place-items: center; margin-top: 1px; }
+  .check-row .mark svg { width: 11px; height: 11px; }
+  .check-row.pass .mark { background: var(--green-soft); color: var(--green); }
+  .check-row.fail .mark { background: var(--red-soft); color: var(--red); }
+  .check-row.skip .mark { background: var(--soft); color: var(--faint); }
+  .check-row .name { font-weight: 600; font-size: 14px; }
+  .check-row .word { font-size: 12px; color: var(--muted); }
+  .check-row.fail .word { color: var(--red); font-weight: 600; }
+  .check-row .why { grid-column: 2 / 4; font-size: 13px; line-height: 1.5; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .check-row.fail .why { color: #5B2420; }
+  .verdict { display: flex; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 8px; border: 1px solid; margin: 4px 0 6px; }
+  .verdict.failed { background: var(--red-soft); border-color: #FECACA; color: #7F1D1D; }
+  .verdict.passed { background: var(--green-soft); border-color: #BBF7D0; color: #14532D; }
+  .verdict .rail { flex: 0 0 120px; margin: 0; }
+  .verdict p { margin: 0; font-size: 13px; line-height: 1.5; }
+  .override-note { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--amber-soft); color: #6F4106; font-size: 13px; }
+  a { color: var(--pine); text-decoration: none; }
   a:hover { text-decoration: underline; }
 </style>
 </head>
 <body>
 <header>
-  <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5 21h14M4 8h16M4 8l-2.5 6a3 3 0 0 0 5 0L4 8M20 8l-2.5 6a3 3 0 0 0 5 0L20 8"/></svg>Mizan</div>
+  <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M5 21h14M4 8h16M4 8l-2.5 6a3 3 0 0 0 5 0L4 8M20 8l-2.5 6a3 3 0 0 0 5 0L20 8"/></svg>Mizan</div>
   <span class="project" id="project"></span>
+  <div class="tally" id="tally"></div>
   <span class="now" id="now" role="status" hidden><span class="live"></span><span class="shimmer blue-text" id="now-text"></span></span>
   <span class="spacer"></span>
   <div class="head-meta"><span id="alerts"></span><span id="spent"></span><span id="linear"></span></div>
@@ -237,7 +310,7 @@
 <div id="notices"></div>
 <main id="app" class="board hidden">
   <section class="lane todo" aria-label="To do">
-    <div class="lane-head"><span class="marker" style="background:var(--faint)"></span>To do<span class="count" id="todo-count"></span><span class="hint">from Linear</span></div>
+    <div class="lane-head"><span class="marker" style="background:#D4D4D8"></span>To do<span class="count" id="todo-count"></span><span class="hint">from Linear</span></div>
     <div class="source"><select id="source" aria-label="Which tickets to show"><option value="">My open tickets</option></select></div>
     <input type="search" class="search" id="search" placeholder="Search Linear" aria-label="Search Linear tickets">
     <div class="lane-body" id="todo"></div>
@@ -251,7 +324,7 @@
     </div>
   </section>
   <section class="lane" aria-label="Up next">
-    <div class="lane-head"><span class="marker" style="background:#A8B4E8"></span>Up next<span class="count" id="next-count"></span></div>
+    <div class="lane-head"><span class="marker" style="background:#A1A1AA"></span>Up next<span class="count" id="next-count"></span></div>
     <div class="lane-body" id="next"></div>
   </section>
   <section class="lane" aria-label="Working">
@@ -259,11 +332,11 @@
     <div class="lane-body" id="working"></div>
   </section>
   <section class="lane" id="needs-lane" aria-label="Needs you">
-    <div class="lane-head"><span class="marker" style="background:var(--amber)"></span>Needs you<span class="count" id="needs-count"></span></div>
+    <div class="lane-head"><span class="marker" style="background:var(--call)"></span>Needs you<span class="count" id="needs-count"></span></div>
     <div class="lane-body" id="needs"></div>
   </section>
-  <section class="lane" aria-label="Done">
-    <div class="lane-head"><span class="marker" style="background:var(--green)"></span>Done<span class="count" id="done-count"></span></div>
+  <section class="lane" aria-label="Ready for you">
+    <div class="lane-head"><span class="marker" style="background:#22C55E"></span>Ready for you<span class="count" id="done-count"></span></div>
     <div class="lane-body" id="done"></div>
   </section>
 </main>
@@ -284,6 +357,32 @@ const $ = (id) => document.getElementById(id);
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = (usd) => `$${(usd ?? 0).toFixed(2)}`;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const CHECK_WORD = { pass: 'Passed', fail: 'Failed', skip: 'Skipped' };
+const CHECK_MARK = {
+  pass: '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2l2.3 2.3 4.7-5"/></svg>',
+  fail: '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3l6 6M9 3l-6 6"/></svg>',
+  skip: '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h6"/></svg>',
+};
+const GATE_STEPS = 7;
+const gateFailed = (run) => run.status === 'needs-you' && run.gate?.status === 'failed';
+const failedChecks = (run) => (run.gate?.checks ?? []).filter((check) => check.status === 'fail');
+
+function rail(run) {
+  if (run.status === 'checking') return `<div class="rail checking" aria-hidden="true">${Array.from({ length: GATE_STEPS }, (_, index) => `<span class="seg" style="--i:${index}"></span>`).join('')}</div>`;
+  const checks = run.gate?.checks ?? [];
+  if (!checks.length) return '';
+  const counts = ['pass', 'fail', 'skip'].map((status) => [status, checks.filter((check) => check.status === status).length]).filter(([, count]) => count);
+  return `<div class="rail" role="img" aria-label="Checks: ${counts.map(([status, count]) => `${count} ${CHECK_WORD[status].toLowerCase()}`).join(', ')}">${checks.map((check) => `<span class="seg ${check.status}" title="${esc(check.label)}: ${CHECK_WORD[check.status]}"></span>`).join('')}</div>`;
+}
+
+function gateSummary(run) {
+  const checks = run.gate?.checks ?? [];
+  const failed = checks.filter((check) => check.status === 'fail').length;
+  const passed = checks.filter((check) => check.status === 'pass').length;
+  if (run.gate?.override) return `Opened without passing: ${plural(failed, 'check')} failed`;
+  if (failed) return `${failed} of ${checks.length} checks failed`;
+  return `${passed} of ${checks.length} checks passed`;
+}
 
 function toast(text) {
   $('toast').textContent = text;
@@ -337,7 +436,8 @@ const empty = (text) => `<div class="lane-empty">${text}</div>`;
 const leadNote = (run) => ui.state.notes.filter((note) => note.runId === run.id).slice(0, 1).map((note) => `<div class="lead-note">Lead: ${esc(note.text)}</div>`).join('');
 const shortPath = (path) => String(path ?? '').replace(/^\/Users\/[^/]+/, '~');
 const repoName = (path) => String(path ?? '').split('/').filter(Boolean).pop() ?? '';
-const cardTop = (run, chip = '') => `<div class="top"><span class="id">${esc(run.ticket.identifier)}</span>${chip}${run.repo ? `<span class="chip repo" title="${esc(run.repo)}">${esc(repoName(run.repo))}</span>` : ''}<span class="spacer"></span><span class="chip">${esc(ui.state.models[run.model])}</span></div><div class="title">${esc(run.ticket.title)}</div>`;
+const FOLDER = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.5 1.5h4.9A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></svg>';
+const cardTop = (run, chip = '') => `<div class="top"><span class="id">${esc(run.ticket.identifier)}</span>${chip}<span class="spacer"></span>${run.repo ? `<span class="repo-name" title="${esc(run.repo)}">${FOLDER}<span>${esc(repoName(run.repo))}</span></span>` : ''}</div><div class="title">${esc(run.ticket.title)}</div>`;
 
 function details(run) {
   if (!ui.open.has(run.id)) return '';
@@ -346,7 +446,7 @@ function details(run) {
     <h4>What it decided</h4>
     ${decisions.length ? `<ul>${decisions.map((entry) => `<li>${esc(entry.summary)} <span class="muted">(${esc(entry.author)})</span></li>`).join('')}</ul>` : '<p class="muted" style="margin:0 0 10px">Nothing yet.</p>'}
     ${run.note ? `<h4>Lead's note</h4><p style="margin:0 0 10px">${esc(run.note)}</p>` : ''}
-    <div class="muted">Branch <code>${esc(run.branch ?? 'not created yet')}</code>${run.touchedFiles.length ? ` · ${plural(run.touchedFiles.length, 'file')} changed` : ''}</div>
+    <div class="muted">${esc(ui.state.models[run.model] ?? '')} worker. Branch <code>${esc(run.branch ?? 'not created yet')}</code>${run.touchedFiles.length ? ` · ${plural(run.touchedFiles.length, 'file')} changed` : ''}</div>
     <div style="margin-top:6px;display:flex;gap:12px"><button class="link" data-action="view-ticket" data-ticket-id="${esc(run.ticket.identifier)}">Read the ticket</button><a href="${esc(run.ticket.url)}" target="_blank" rel="noopener">Open in Linear</a></div>
   </div>`;
 }
@@ -366,7 +466,7 @@ function renderTodo() {
     if (!visible.length) return empty($('search').value.trim() ? 'Nothing matches this search.' : 'No open tickets here.');
     return visible.map((ticket) => `<div class="card ${ui.selected.has(ticket.identifier) ? 'picked' : ''}" data-action="view-ticket" data-ticket-id="${esc(ticket.identifier)}">
       <input type="checkbox" data-ticket="${esc(ticket.identifier)}" ${ui.selected.has(ticket.identifier) ? 'checked' : ''} aria-label="Pick ${esc(ticket.identifier)}">
-      <div style="min-width:0;flex:1"><div class="top"><span class="id">${esc(ticket.identifier)}</span>${ticket.priority && ticket.priority !== 'No priority' ? `<span class="chip">${esc(ticket.priority)}</span>` : ''}${!$('source').value && ticket.project ? `<span class="chip project" title="${esc(ticket.project)}">${esc(ticket.project)}</span>` : ''}<span class="spacer"></span>${ticket.state ? `<span class="muted" style="font-size:12px">${esc(ticket.state)}</span>` : ''}</div><button class="title title-button" data-action="view-ticket" data-ticket-id="${esc(ticket.identifier)}">${esc(ticket.title)}</button>${ticket.description ? `<div class="snippet">${esc(plainText(ticket.description))}</div>` : ''}${repoLine(ticket)}</div>
+      <div style="min-width:0;flex:1"><div class="top"><span class="id">${esc(ticket.identifier)}</span>${ticket.priority && ticket.priority !== 'No priority' ? `<span class="priority">${esc(ticket.priority)}</span>` : ''}<span class="spacer"></span>${ticket.state ? `<span class="state" title="${esc(ticket.state)}">${esc(ticket.state)}</span>` : ''}</div><button class="title title-button" data-action="view-ticket" data-ticket-id="${esc(ticket.identifier)}">${esc(ticket.title)}</button>${ticket.description ? `<div class="snippet">${esc(plainText(ticket.description))}</div>` : ''}${repoLine(ticket)}</div>
     </div>`).join('');
   });
   $('todo-count').textContent = visible.length;
@@ -383,7 +483,9 @@ function repoLine(ticket) {
   const chosen = ui.ticketRepo.get(ticket.identifier);
   if (!ui.selected.has(ticket.identifier) || !chosen) {
     const known = reposForTicket(ticket)[0];
-    return known ? `<div class="repo-line"><span class="chip repo" title="${esc(known)}">${esc(repoName(known))}</span></div>` : '';
+    const project = !$('source').value && ticket.project ? `<span class="project-name" title="${esc(ticket.project)}">${esc(ticket.project)}</span>` : '';
+    const repo = known ? `<span class="repo-name" title="${esc(known)}">${FOLDER}<span>${esc(repoName(known))}</span></span>` : '';
+    return project || repo ? `<div class="repo-line">${project}${repo}</div>` : '';
   }
   const options = [...new Set([chosen, ...reposForTicket(ticket)])];
   return `<label class="repo-line" data-stop>Repo<select data-repo-for="${esc(ticket.identifier)}" aria-label="Repo for ${esc(ticket.identifier)}">${options.map((path) => `<option value="${esc(path)}" ${path === chosen ? 'selected' : ''}>${esc(repoName(path))}</option>`).join('')}<option value="">Another repo…</option></select></label>`;
@@ -541,6 +643,18 @@ function answerChoices(run) {
   }).join('');
 }
 
+function skipOffer(run) {
+  const files = run.question?.skippableTests ?? [];
+  if (!files.length) return '';
+  const many = files.length > 1;
+  return `<div class="skip-offer">
+    <b>Skip ${many ? `these ${files.length} test files` : 'this test file'} for this ticket?</b>
+    <span>Only if ${many ? 'they fail' : 'it fails'} without this change too. The board leaves ${many ? 'them' : 'it'} out of this ticket's test runs and its checks, and names ${many ? 'them' : 'it'} in the pull request. Other tickets still run ${many ? 'them' : 'it'}.</span>
+    <div class="files">${files.map((file) => `<code>${esc(file)}</code>`).join('')}</div>
+    <div><button class="primary" data-action="skip-tests" data-run="${run.id}">Skip for this ticket</button></div>
+  </div>`;
+}
+
 function answerBody(run) {
   const question = run.question ?? {};
   const steps = run.timeline.filter((entry) => entry.summary && entry.type !== 'task-blocked').slice(-8);
@@ -549,6 +663,7 @@ function answerBody(run) {
     <div class="top"><span class="id">${esc(run.ticket.identifier)}</span><span class="chip">${esc(ui.state.models[run.model])}</span><span class="spacer"></span><span class="chip amber">Question</span></div>
     <div class="muted" style="margin-top:6px">${esc(run.ticket.title)}</div>
     <h2 class="panel-title">${esc(question.question || question.text)}</h2>
+    ${skipOffer(run)}
     ${choices ? `<h4 class="section">Pick an answer</h4>${choices}` : '<p class="muted">The worker gave no options. Write your answer below.</p>'}
     <div class="park-offer"><div><b>Waiting on someone else?</b><span>Ask QA to retest: posts a note, moves the ticket to QA and assigns it, then waits. Just wait: posts nothing. Either way no worker runs until the Linear ticket gets a comment or changes status.</span></div><div class="park-buttons"><button class="primary" data-action="open-qa" data-run="${run.id}">Ask QA to retest</button><button data-action="park" data-run="${run.id}">Just wait</button></div></div>
     ${question.lead ? '' : '<div class="thinking">The lead is looking at this…</div>'}
@@ -562,6 +677,8 @@ function answerBody(run) {
 function openAnswer(runId) {
   const run = ui.state.runs.find((item) => item.id === runId);
   if (!run || run.status !== 'needs-you') return;
+  if (gateFailed(run)) return openGate(runId);
+  ui.gate = null;
   ui.viewing = null;
   ui.answering = runId;
   ui.shown['panel-body'] = null;
@@ -590,6 +707,7 @@ function openTicket(identifier) {
   const ticket = findTicket(identifier);
   if (!ticket) return;
   ui.answering = null;
+  ui.gate = null;
   ui.viewing = identifier;
   ui.shown['panel-body'] = null;
   $('panel').setAttribute('aria-label', `Ticket ${identifier}`);
@@ -680,8 +798,58 @@ async function sendQa(runId) {
   }
 }
 
+function gateBody(run) {
+  const gate = run.gate;
+  const failed = failedChecks(run);
+  const verdict = gate.status === 'failed'
+    ? `No pull request was opened. ${failed.length === 1 ? 'One check' : `${failed.length} checks`} failed when the board ran them itself, outside the worker.`
+    : gate.override ? 'The pull request was opened without passing these checks. The pull request says so.' : 'Every check the board ran itself passed, so the pull request was opened.';
+  return `
+    <div class="top"><span class="id">${esc(run.ticket.identifier)}</span>${run.repo ? `<span class="chip repo">${esc(repoName(run.repo))}</span>` : ''}<span class="spacer"></span><span class="chip ${gate.status === 'failed' || gate.override ? 'red' : 'green'}">${esc(gateSummary(run))}</span></div>
+    <h2 class="panel-title">${esc(run.ticket.title)}</h2>
+    <div class="verdict ${gate.status === 'failed' || gate.override ? 'failed' : 'passed'}">${rail(run)}<p>${verdict}</p></div>
+    ${gate.override ? `<div class="override-note">${esc(gate.override.by)} chose to open it anyway on ${esc(gate.override.at.slice(0, 10))}.</div>` : ''}
+    <ul class="check-list">${[...gate.checks].sort((a, b) => (a.status === 'fail' ? 0 : 1) - (b.status === 'fail' ? 0 : 1)).map((check) => `<li class="check-row ${check.status}"><span class="mark">${CHECK_MARK[check.status] ?? ''}</span><span class="name">${esc(check.label)}</span><span class="word">${CHECK_WORD[check.status] ?? esc(check.status)}</span><div class="why">${esc(check.detail)}</div></li>`).join('')}</ul>
+    <h4 class="section">What the board checks</h4>
+    <p class="muted" style="font-size:13px;line-height:1.55;margin:0">The board runs these itself after the worker finishes, so the worker cannot mark its own work. It compares every test with the copy locked when the tests were written, takes the code change out to see the new tests fail without it, runs the tests, lint and type checks, then plants small bugs in the changed lines to see that the tests catch them.</p>`;
+}
+
+function openGate(runId) {
+  const run = ui.state.runs.find((item) => item.id === runId);
+  if (!run?.gate?.checks) return;
+  ui.viewing = null;
+  ui.answering = null;
+  ui.gate = runId;
+  ui.shown['panel-body'] = null;
+  $('panel').setAttribute('aria-label', `Checks for ${run.ticket.identifier}`);
+  $('panel-kind').textContent = 'Checks run by the board';
+  renderGatePanel();
+  $('panel').classList.add('open');
+  $('scrim').classList.add('open');
+  $('panel-body').scrollTop = 0;
+  ($('panel-foot').querySelector('button.primary') ?? $('panel-close')).focus();
+}
+
+function renderGatePanel() {
+  if (!ui.gate) return;
+  const run = ui.state.runs.find((item) => item.id === ui.gate);
+  if (!run?.gate?.checks) return closePanel();
+  show('panel-body', [run.gate, run.status], () => gateBody(run));
+  const foot = gateFailed(run)
+    ? `<button class="danger-quiet" data-action="gate-open-anyway" data-run="${run.id}">Open the PR anyway</button><span class="spacer"></span><button class="primary" data-action="gate-send-back" data-run="${run.id}">Send back to the worker</button>`
+    : `${run.pr?.url ? `<a href="${esc(run.pr.url)}" target="_blank" rel="noopener">Open the pull request</a>` : ''}<span class="spacer"></span><button data-action="close-panel">Close</button>`;
+  if (ui.shown['panel-foot'] !== foot) {
+    ui.shown['panel-foot'] = foot;
+    $('panel-foot').innerHTML = foot;
+  }
+}
+
 function closePanel() {
   ui.pickingRepo = null;
+  const gateCard = ui.gate ? document.querySelector(`[data-action="open-gate"][data-run="${ui.gate}"]`) : null;
+  ui.gate = null;
+  ui.shown['panel-foot'] = null;
+  gateCard?.focus();
   const qaCard = ui.qa ? document.querySelector(`.qa-button[data-run="${ui.qa}"]`) : null;
   ui.qa = null;
   if (qaCard) qaCard.focus();
@@ -715,7 +883,7 @@ function renderNext(runs) {
       }).join('') + parked.map((run) => `<div class="card clickable" data-action="toggle" data-run="${run.id}">
         ${cardTop(run, '<span class="chip">Parked</span>')}
         <div class="parked-reason">${esc(run.parked.reason.replace(/^\s*waiting for:\s*/i, 'Waiting for '))}</div>
-        <div class="meta"><span>Wakes up when the Linear ticket gets a comment or changes status.</span></div>
+        <div class="meta sentence"><span>Wakes up when the Linear ticket gets a comment or changes status.</span></div>
         ${run.qa?.status === 'sent' ? `<div class="qa-sent">Retest asked: with ${esc(run.qa.reviewer?.name)} in ${esc(run.qa.state)}.</div>` : `<button class="retest-button qa-button" data-action="open-qa" data-run="${run.id}">Ask QA to retest</button>`}
         <div class="quiet-actions"><button class="link" data-action="check-ticket" data-run="${run.id}">Check Linear now</button><button class="link faint" data-action="dismiss" data-run="${run.id}">Remove</button></div>
         ${details(run)}
@@ -726,9 +894,16 @@ function renderNext(runs) {
 
 function renderWorking(runs) {
   const working = runs.filter((run) => run.status === 'running');
-  show('working', [stable(working), [...ui.open]], () => {
-    if (!working.length) return empty('Nothing running right now.');
-    return working.map((run) => {
+  const checking = runs.filter((run) => run.status === 'checking');
+  show('working', [stable(working), checking.map((run) => [run.id, run.gate?.step]), [...ui.open]], () => {
+    if (!working.length && !checking.length) return empty('Nothing running right now. Pick tickets on the left and press Start.');
+    return checking.map((run) => `<div class="card checking clickable" data-action="toggle" data-run="${run.id}">
+        ${cardTop(run, '<span class="chip pine">Checking</span>')}
+        ${rail(run)}
+        <div class="doing shimmer">${esc(run.gate?.step ?? 'Starting the checks')}</div>
+        <div class="meta sentence"><span>The board is checking the work before it opens a pull request.</span></div>
+        ${details(run)}
+      </div>`).join('') + working.map((run) => {
       const phases = (run.phases ?? []).filter((phase) => phase !== 'done');
       const index = Math.max(0, phases.indexOf(run.phase));
       return `<div class="card clickable" data-action="toggle" data-run="${run.id}">
@@ -736,20 +911,28 @@ function renderWorking(runs) {
         <div class="progress"><div class="bar"><div class="fill" style="width:${Math.round(((index + 0.5) / phases.length) * 100)}%"></div></div>
         <div class="label"><span>${esc(STEP_NAMES[run.phase] ?? 'Getting started')}</span><span>${index + 1} of ${phases.length}</span></div></div>
         <div class="doing shimmer" data-doing="${run.id}"></div>
-        <div class="meta"><span>${KIND[run.kind]}</span>·<span data-cost="${run.id}"></span><span class="spacer"></span><button data-action="stop" data-run="${run.id}" style="font-size:12px;padding:2px 9px">Stop</button></div>
+        <div class="meta run-meta"><span class="facts"><span>${KIND[run.kind]}</span><span class="faint-dot"></span><span>${esc(ui.state.models[run.model])}</span><span class="faint-dot"></span><span data-cost="${run.id}"></span></span><button data-action="stop" data-run="${run.id}">Stop</button></div>
         ${details(run)}
       </div>`;
     }).join('');
   });
-  $('working-count').textContent = working.length || '';
+  $('working-count').textContent = working.length + checking.length || '';
 }
 
 function renderNeeds(runs) {
   const asking = runs.filter((run) => run.status === 'needs-you');
   const halted = runs.filter((run) => ['stopped', 'failed'].includes(run.status));
-  show('needs', [asking.map((run) => [run.id, run.question]), stable(halted), [...ui.open]], () => {
-    if (!asking.length && !halted.length) return empty('Questions from the workers show up here.');
+  show('needs', [asking.map((run) => [run.id, run.question, run.gate?.status]), stable(halted), [...ui.open]], () => {
+    if (!asking.length && !halted.length) return empty('Questions from the workers, and work that failed the board\'s checks, show up here.');
     return asking.map((run) => {
+      if (gateFailed(run)) {
+        return `<div class="card gate-fail clickable" data-action="open-gate" data-run="${run.id}">
+          ${cardTop(run, '<span class="chip red">Checks failed</span>')}
+          <ul class="failed-list">${failedChecks(run).map((check) => `<li>${esc(check.label)}</li>`).join('')}</ul>
+          ${rail(run)}
+          <button class="answer-button" data-action="open-gate" data-run="${run.id}">See what failed</button>
+        </div>`;
+      }
       const question = run.question ?? {};
       return `<div class="card ask clickable" data-action="open-answer" data-run="${run.id}">
         <div class="top"><span class="id">${esc(run.ticket.identifier)}</span><span class="spacer"></span><span class="chip amber">Question</span></div>
@@ -799,10 +982,11 @@ function pullRequestLine(run) {
 function renderDone(runs) {
   const done = runs.filter((run) => run.status === 'done');
   show('done', [stable(done), [...ui.open]], () => {
-    if (!done.length) return empty('Finished tickets land here, ready for you to review.');
+    if (!done.length) return empty('Finished tickets land here once they pass the checks, with a pull request ready for you to review.');
     return done.map((run) => `<div class="card clickable" data-action="toggle" data-run="${run.id}">
       ${cardTop(run, pullRequestChip(run))}
       ${pullRequestLine(run)}
+      ${run.gate?.checks ? `${rail(run)}<div class="rail-label"><span>${esc(gateSummary(run))}</span><span class="spacer"></span><button class="link" data-action="open-gate" data-run="${run.id}">Details</button></div>` : ''}
       <div class="meta"><code class="id">${esc(run.branch)}</code><span class="spacer"></span><span data-cost="${run.id}"></span></div>
       ${leadNote(run)}${details(run)}
       ${ui.open.has(run.id) ? `<div class="actions"><button class="link" data-action="dismiss" data-run="${run.id}">Remove from board</button></div>` : ''}
@@ -821,12 +1005,17 @@ function fillLiveText(runs) {
 
 function renderNow(state) {
   const working = state.runs.filter((run) => run.status === 'running');
+  const checking = state.runs.filter((run) => run.status === 'checking');
   const planning = state.batches.filter((batch) => batch.status === 'planning').length;
   const parts = [];
+  if (checking.length) parts.push(`Checking ${checking.map((run) => run.ticket.identifier).join(', ')}: ${checking[0].gate?.step?.toLowerCase() ?? 'starting'}`);
   if (working.length === 1) parts.push(`${working[0].ticket.identifier}: ${working[0].activity[0]?.text ?? 'getting started'}`);
   if (working.length > 1) parts.push(`Working on ${working.map((run) => run.ticket.identifier).join(', ')}`);
   if (planning) parts.push('lead planning');
   $('now').hidden = !parts.length;
+  const count = (statuses) => state.runs.filter((run) => statuses.includes(run.status)).length;
+  const tally = [['working', count(['running', 'checking']), 'working', false], ['needs', count(['needs-you', 'failed', 'stopped']), 'need you', true], ['done', count(['done']), 'ready', false]].filter(([, n]) => n);
+  show('tally', tally, () => tally.map(([lane, n, word, hot]) => `<button class="${hot ? 'hot' : ''}" data-action="go-lane" data-lane="${lane}"><b>${n}</b>${word}</button>`).join(''));
   $('now-text').textContent = parts.join(' · ');
 }
 
@@ -860,6 +1049,7 @@ function render() {
   renderDone(state.runs);
   fillLiveText(state.runs);
   renderAnswerPanel();
+  renderGatePanel();
   loadLinearImages(document);
   alertWhenAway(state.runs);
 }
@@ -882,8 +1072,9 @@ function alertWhenAway(runs) {
   if (!canNotify || Notification.permission !== 'granted' || document.hasFocus()) return;
   for (const run of fresh) {
     const asking = run.status === 'needs-you';
-    const note = new Notification(asking ? `${run.ticket.identifier} needs your answer` : `${run.ticket.identifier} failed`, {
-      body: asking ? (run.question?.question || run.question?.text || run.ticket.title) : run.ticket.title,
+    const checks = gateFailed(run);
+    const note = new Notification(checks ? `${run.ticket.identifier} failed the checks` : asking ? `${run.ticket.identifier} needs your answer` : `${run.ticket.identifier} failed`, {
+      body: checks ? failedChecks(run).map((check) => check.label).join(', ') : asking ? (run.question?.question || run.question?.text || run.ticket.title) : run.ticket.title,
       tag: run.id,
     });
     note.onclick = () => {
@@ -989,6 +1180,17 @@ document.addEventListener('click', (event) => {
   if (action === 'close-panel') return closePanel();
   if (action === 'open-answer') return openAnswer(run);
   if (action === 'open-qa') return openQa(run);
+  if (action === 'open-gate') return openGate(run);
+  if (action === 'gate-send-back') {
+    closePanel();
+    return act(api('POST', `/api/runs/${run}/gate`, { choice: 'send-back' }), 'Sent back. The worker has the report');
+  }
+  if (action === 'gate-open-anyway') {
+    if (!confirm('Open the pull request without passing the checks? The pull request will say so, and your choice is recorded.')) return;
+    closePanel();
+    return act(api('POST', `/api/runs/${run}/gate`, { choice: 'open-anyway' }), 'Opening the pull request');
+  }
+  if (action === 'go-lane') return $(target.dataset.lane)?.closest('.lane')?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   if (action === 'dismiss-note') {
     const note = ui.state.notes.find((candidate) => (candidate.id ?? '') === target.dataset.note && !candidate.runId && !candidate.dismissed);
     if (note) ui.closedNotes.add(note.id ?? note.at);
@@ -1009,6 +1211,11 @@ document.addEventListener('click', (event) => {
     return selectTicket(id, findTicket(id));
   }
   if (action === 'answer') return sendAnswer(run, target.dataset.answer);
+  if (action === 'skip-tests') {
+    const files = ui.state.runs.find((item) => item.id === run)?.question?.skippableTests ?? [];
+    if (ui.answering === run) closePanel();
+    return act(api('POST', `/api/runs/${run}/skip-tests`, { files }), 'Skipped for this ticket. The worker carries on.');
+  }
   if (action === 'answer-own') return sendAnswer(run, ui.drafts[run] ?? '');
   if (action === 'toggle') {
     ui.open.has(run) ? ui.open.delete(run) : ui.open.add(run);
@@ -1060,7 +1267,7 @@ document.addEventListener('input', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && (ui.viewing || ui.answering || ui.qa || ui.pickingRepo)) return closePanel();
+  if (event.key === 'Escape' && (ui.viewing || ui.answering || ui.qa || ui.pickingRepo || ui.gate)) return closePanel();
   if (event.key === 'Enter' && !event.shiftKey && event.target.dataset?.draft) {
     event.preventDefault();
     sendAnswer(event.target.dataset.draft, ui.drafts[event.target.dataset.draft] ?? '');

@@ -793,4 +793,13 @@ test('the live activity line says what the worker does and where', () => {
   assert.equal(describeToolUse({ name: 'Read', input: { file_path: '/repo/README.md' } }), 'Reading repo/README.md');
   assert.equal(describeToolUse({ name: 'Grep', input: { pattern: 'parkRun', path: '/repo/scripts/board' } }), 'Searching for parkRun in scripts/board');
   assert.equal(describeToolUse({ name: 'Bash', input: { description: 'Run the board tests', command: 'npm test' } }), 'Run the board tests');
+  assert.equal(describeToolUse({ name: 'Bash', input: { command: 'D=.mizan/tasks/2026-12-21-eng-3252; cat $D/plan.md | head -20' } }), 'Running cat');
+  assert.equal(describeToolUse({ name: 'Bash', input: { command: 'cd /repo && E2E_BASE_URL=https://x npx playwright test e2e/smoke' } }), 'Running npx playwright');
+  assert.equal(describeToolUse({ name: 'Bash', input: { command: '.mizan/.local/mizan task next 2>&1 | tail -8' } }), 'Running mizan task next');
+  assert.equal(describeToolUse({ name: 'Bash', input: { command: 'for i in $(seq 1 50); do sleep 10; done' } }), 'Running a shell loop');
+  assert.equal(describeToolUse({ name: 'Bash', input: { command: '' } }), 'Running a command');
+  assert.equal(describeToolUse({ name: 'mcp__plugin_mizan_chrome-devtools__take_screenshot' }), 'Using the browser: take screenshot');
+  assert.equal(describeToolUse({ name: 'mcp__claude_ai_Linear__get_issue' }), 'Using Linear: get issue');
+  assert.equal(describeToolUse({ name: 'SubagentHandback' }), 'Subagent handback');
+  assert.equal(describeToolUse({ name: 'TodoWrite' }), 'Updating its to-do list');
 });

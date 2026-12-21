@@ -1,4 +1,5 @@
-import { readJsonFile } from './json-files.mjs';
+import { readJsonFile, readJsonFileOrFallback } from './json-files.mjs';
+import { commandSkipping } from './skipped-tests.mjs';
 import { TASK_MODES } from './modes.mjs';
 
 export const STRICTNESS_LEVELS = ['light', 'standard', 'strict'];
@@ -64,6 +65,7 @@ export const DEFAULT_CONFIG = {
   mode: 'guided',
   commands: {
     test: null,
+    testSkipFlag: null,
     e2e: null,
     lint: null,
     lintFile: null,
@@ -238,7 +240,14 @@ export function loadConfig(paths) {
   if (!STRICTNESS_LEVELS.includes(config.strictness)) {
     throw new Error(`Unknown strictness "${config.strictness}" in .mizan/config.json. Use one of: ${STRICTNESS_LEVELS.join(', ')}.`);
   }
-  return config;
+  return withSkippedTests(config, paths);
+}
+
+function withSkippedTests(config, paths) {
+  const skipped = paths.skippedTests ? readJsonFileOrFallback(paths.skippedTests, null) : null;
+  if (!skipped?.files?.length || !config.commands.test) return { ...config, skippedTests: null };
+  const test = commandSkipping(config.commands.test, skipped.files, { projectRoot: paths.projectRoot, skipFlag: config.commands.testSkipFlag });
+  return { ...config, commands: { ...config.commands, test: test ?? config.commands.test }, skippedTests: skipped };
 }
 
 function withLegacyLinearSettings(projectConfig) {

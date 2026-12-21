@@ -1,4 +1,6 @@
 import { execFile, execFileSync } from 'node:child_process';
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
@@ -69,9 +71,21 @@ export function combineEarlierWork(worktree, branches) {
   }
 }
 
+function ownMizanFiles(worktree, since) {
+  const startedFrom = since ?? 'HEAD';
+  const trackedAtStart = gitOrNull(worktree, ['ls-tree', '-r', '--name-only', startedFrom, '--', '.mizan']) ?? '';
+  if (!trackedAtStart.trim()) return [];
+  const existedAtStart = new Set(trackedAtStart.split('\n').filter((path) => path.startsWith('.mizan/tasks/')).map((path) => path.split('/')[2]));
+  const tasksDirectory = join(worktree, '.mizan', 'tasks');
+  const newTasks = existsSync(tasksDirectory) ? readdirSync(tasksDirectory, { withFileTypes: true }).filter((entry) => entry.isDirectory() && !existedAtStart.has(entry.name)).map((entry) => entry.name) : [];
+  return newTasks.flatMap((taskId) => [`.mizan/tasks/${taskId}`, `.mizan/changes/${taskId}.md`, `.mizan/rca/${taskId}.md`]).filter((path) => existsSync(join(worktree, path)));
+}
+
 export function saveWork(worktree, { message, since }) {
   const branch = git(worktree, ['rev-parse', '--abbrev-ref', 'HEAD']);
-  git(worktree, ['add', '--all']);
+  git(worktree, ['add', '--all', '--', '.', ':(exclude).mizan']);
+  const mizanFiles = ownMizanFiles(worktree, since);
+  if (mizanFiles.length) git(worktree, ['add', '--all', '--', ...mizanFiles]);
   const hasStagedChanges = gitOrNull(worktree, ['diff', '--cached', '--quiet']) === null;
   if (hasStagedChanges) {
     try {
@@ -84,9 +98,24 @@ export function saveWork(worktree, { message, since }) {
   return { branch, hasChanges: ahead > 0 };
 }
 
-export function pullRequestBody({ ticket, changeNote, builtOn }) {
+const CHECK_WORDS = { pass: 'passed', fail: 'FAILED', skip: 'skipped' };
+
+function gateSection(gate) {
+  if (!gate?.checks) return [];
+  const lines = ['', '## Checks run by the Mizan board', ''];
+  if (gate.override) lines.push(`**Opened without passing the checks.** ${gate.override.by} chose to open it anyway on ${gate.override.at.slice(0, 10)}.`, '');
+  if (gate.skippedTests?.length) lines.push(`**Skipped for this ticket: ${gate.skippedTests.join(', ')}.** ${gate.skippedBy ?? 'The person'} chose to skip ${gate.skippedTests.length === 1 ? 'this test file because it fails' : 'these test files because they fail'} without this change too. Fix ${gate.skippedTests.length === 1 ? 'it' : 'them'} separately.`, '');
+  for (const check of gate.checks) {
+    lines.push(`- ${check.label}: ${CHECK_WORDS[check.status] ?? check.status}`);
+    if (check.status !== 'skip' && (check.status === 'fail' || check.id === 'mutation')) lines.push(...check.detail.split('\n').map((line) => `  ${line}`));
+  }
+  return lines;
+}
+
+export function pullRequestBody({ ticket, changeNote, builtOn, gate }) {
   return [
     changeNote?.trim() || `Work for ${ticket.identifier}: ${ticket.title}`,
+    ...gateSection(gate),
     '',
     '---',
     `Ticket: [${ticket.identifier}](${ticket.url})`,

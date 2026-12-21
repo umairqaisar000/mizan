@@ -51,6 +51,7 @@ export function buildMizanPaths(projectRoot) {
     pendingWarnings: join(local, 'warnings.json'),
     usageCursor: join(local, 'usage-cursor.json'),
     recentlyClosed: join(local, 'recently-closed.json'),
+    skippedTests: join(local, 'skipped-tests.json'),
     cliShim: join(local, 'mizan'),
     standardsLink: join(local, 'standards'),
   };

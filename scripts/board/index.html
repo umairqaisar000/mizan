@@ -263,6 +263,25 @@
   .card.checking { border-color: var(--line); }
   .failed-list { margin: 8px 0 0; padding: 0; list-style: none; font-size: 12.5px; }
   .failed-list li { padding: 1px 0; color: var(--red); }
+  .feedback-list { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
+  .feedback-list li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .feedback-list b { color: var(--ink); font-weight: 500; }
+  .review-note { margin: 4px 0 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--soft); font-size: 13px; line-height: 1.5; }
+  .review-note.error { border-color: #FECACA; background: var(--red-soft); color: var(--red); }
+  .feedback-item { padding: 14px 0; border-top: 1px solid var(--line); }
+  .feedback-item .head { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .feedback-item .author { font-weight: 600; }
+  .feedback-item .where { margin-top: 2px; font-size: 12px; color: var(--muted); }
+  .feedback-item .where a { color: var(--muted); }
+  .feedback-item details { margin-top: 8px; font-size: 13px; }
+  .feedback-item summary { cursor: pointer; color: var(--ink); line-height: 1.5; }
+  .feedback-item details .ticket-text { margin-top: 6px; max-height: 260px; overflow: auto; }
+  .feedback-item textarea { display: block; width: 100%; margin-top: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 13px; line-height: 1.5; resize: vertical; background: var(--card); }
+  .feedback-item .after { margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .review-history { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.45; }
+  .review-foot { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+  .review-foot .row { display: flex; gap: 8px; align-items: center; }
+  .review-foot textarea { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 13px; resize: none; }
   .check-list { margin: 6px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--soft); }
   .check-row { display: grid; grid-template-columns: 22px 1fr auto; gap: 4px 10px; padding: 12px 0; border-bottom: 1px solid var(--soft); }
   .check-row .mark { width: 18px; height: 18px; border-radius: 6px; display: grid; place-items: center; margin-top: 1px; }
@@ -352,7 +371,7 @@
 const TOKEN = '__MIZAN_TOKEN__';
 const STEP_NAMES = { investigate: 'Finding the cause', plan: 'Planning', test: 'Writing tests', implement: 'Building', qa: 'Testing in the browser', review: 'Reviewing', document: 'Writing the change note' };
 const KIND = { feature: 'Feature', fix: 'Bug fix', quick: 'Quick change' };
-const ui = { repos: [], projectRepos: {}, ticketRepo: new Map(), branches: new Map(), bases: new Map(), pickingRepo: null, alerted: new Set(), closedNotes: new Set(), state: null, tickets: [], ticketsLoaded: false, selected: new Map(), open: new Set(), drafts: {}, shown: {} };
+const ui = { repos: [], projectRepos: {}, ticketRepo: new Map(), branches: new Map(), bases: new Map(), pickingRepo: null, alerted: new Set(), closedNotes: new Set(), state: null, tickets: [], ticketsLoaded: false, selected: new Map(), open: new Set(), drafts: {}, reviewDrafts: {}, review: null, shown: {} };
 const $ = (id) => document.getElementById(id);
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = (usd) => `$${(usd ?? 0).toFixed(2)}`;
@@ -678,6 +697,7 @@ function openAnswer(runId) {
   const run = ui.state.runs.find((item) => item.id === runId);
   if (!run || run.status !== 'needs-you') return;
   if (gateFailed(run)) return openGate(runId);
+  if (reviewReady(run)) return openReview(runId);
   ui.gate = null;
   ui.viewing = null;
   ui.answering = runId;
@@ -798,6 +818,118 @@ async function sendQa(runId) {
   }
 }
 
+const plainLine = (text) => String(text ?? '').replace(/<[^>]+>/g, ' ').split('\n').map((line) => line.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`#>~|]+/g, '').replace(/\s+/g, ' ').trim()).find(Boolean) ?? '';
+const reviewReady = (run) => run.status === 'needs-you' && run.review?.status === 'ready';
+const VERDICT_CHIP = { fix: { must: ['red', 'Fix: must'], should: ['amber', 'Fix: should'], minor: ['', 'Fix: minor'] } };
+
+function verdictChip(reply) {
+  if (reply?.verdict === 'not-needed') return '<span class="chip">Not needed</span>';
+  if (reply?.verdict === 'fix') {
+    const [tone, label] = VERDICT_CHIP.fix[reply.severity] ?? ['amber', 'Fix'];
+    return `<span class="chip ${tone}">${label}</span>`;
+  }
+  return '<span class="chip">No verdict</span>';
+}
+
+function reviewCounts(run) {
+  const replies = Object.values(run.review.replies ?? {});
+  const fixes = replies.filter((reply) => reply.verdict === 'fix').length;
+  const notNeeded = replies.filter((reply) => reply.verdict === 'not-needed').length;
+  return [fixes && `${fixes} to fix`, notNeeded && `${notNeeded} not needed`].filter(Boolean).join(', ');
+}
+
+function afterSending(item) {
+  if (item.kind !== 'thread') return 'Posted with the others in one comment on the pull request.';
+  return item.isBot ? 'The board replies, then resolves this thread.' : `The board replies. The thread stays open for ${esc(item.author)} to resolve.`;
+}
+
+function reviewBody(run) {
+  const review = run.review;
+  const drafts = ui.reviewDrafts[run.id] ?? {};
+  const number = run.pr?.url?.match(/\/pull\/(\d+)/)?.[1];
+  const intro = review.commit
+    ? `The fixes are committed (${esc(review.commit.slice(0, 7))}) and passed the board's checks. Nothing is pushed or posted until you press Push and send.`
+    : 'No code changed this round. Nothing is posted until you press Send replies.';
+  return `
+    <div class="top"><span class="id">${esc(run.ticket.identifier)}</span>${run.repo ? `<span class="chip repo">${esc(repoName(run.repo))}</span>` : ''}<span class="spacer"></span><span class="chip blue">Round ${review.round}</span></div>
+    <h2 class="panel-title">Replies for ${number ? `pull request #${number}` : 'the pull request'}</h2>
+    ${review.error ? `<div class="review-note error">${esc(review.error)}</div>` : ''}
+    <div class="review-note">${intro}</div>
+    ${review.items.map((item) => {
+      const reply = review.replies?.[item.key];
+      const where = item.kind === 'check' ? 'Failed GitHub check' : item.kind === 'review' ? 'Review comment' : `${esc(item.path ?? '')}${item.line ? `:${item.line}` : ''}`;
+      const firstLine = plainLine(item.body);
+      return `<div class="feedback-item">
+        <div class="head"><span class="author">${esc(item.author)}</span>${item.isBot && item.kind !== 'check' ? '<span class="chip">Bot</span>' : ''}<span class="spacer"></span>${verdictChip(reply)}</div>
+        <div class="where">${item.url ? `<a href="${esc(item.url)}" target="_blank" rel="noopener">${where}</a>` : where}</div>
+        <details><summary>${esc(firstLine.slice(0, 180))}</summary><div class="ticket-text">${richText(item.body)}</div></details>
+        <textarea rows="3" data-review-run="${run.id}" data-review-key="${esc(item.key)}" aria-label="Reply to ${esc(item.author)}">${esc(drafts[item.key] ?? reply?.reply ?? '')}</textarea>
+        <div class="after">${afterSending(item)}</div>
+      </div>`;
+    }).join('')}`;
+}
+
+function openReview(runId) {
+  const run = ui.state.runs.find((item) => item.id === runId);
+  if (!run || !reviewReady(run)) return;
+  ui.viewing = null;
+  ui.answering = null;
+  ui.gate = null;
+  ui.review = runId;
+  ui.shown['panel-body'] = null;
+  ui.shown['panel-foot'] = null;
+  $('panel').setAttribute('aria-label', `Review replies for ${run.ticket.identifier}`);
+  $('panel-kind').textContent = 'Comments on the pull request';
+  renderReviewPanel();
+  $('panel').classList.add('open');
+  $('scrim').classList.add('open');
+  $('panel-body').scrollTop = 0;
+  ($('panel-body').querySelector('textarea') ?? $('panel-close')).focus();
+}
+
+function renderReviewPanel() {
+  if (!ui.review) return;
+  const run = ui.state.runs.find((item) => item.id === ui.review);
+  if (!run || !reviewReady(run)) return closePanel();
+  show('panel-body', [run.review], () => reviewBody(run));
+  const foot = `<div class="review-foot">
+    <div class="row"><textarea id="review-note" rows="1" placeholder="Or tell the worker what to change" aria-label="What the worker should change"></textarea><button data-action="review-revise" data-run="${run.id}">Send back</button></div>
+    <div class="row"><span class="spacer"></span><button class="primary" data-action="review-send" data-run="${run.id}">${run.review.commit ? 'Push and send replies' : 'Send replies'}</button></div>
+  </div>`;
+  if (ui.shown['panel-foot'] !== foot) {
+    ui.shown['panel-foot'] = foot;
+    $('panel-foot').innerHTML = foot;
+  }
+}
+
+async function sendReview(runId, button) {
+  const replies = Object.fromEntries([...document.querySelectorAll(`[data-review-run="${runId}"]`)].map((field) => [field.dataset.reviewKey, field.value]));
+  button.disabled = true;
+  button.textContent = 'Sending…';
+  try {
+    const results = await api('POST', `/api/runs/${runId}/review-send`, { replies });
+    delete ui.reviewDrafts[runId];
+    const count = (status) => results.filter((result) => result.status === status).length;
+    const failed = results.filter((result) => result.status === 'failed');
+    closePanel();
+    toast(failed.length ? `${failed.length} could not be posted: ${failed[0].error}` : [`${count('replied') + count('resolved')} replies posted`, count('resolved') && `${count('resolved')} resolved`].filter(Boolean).join(', '));
+    await refresh();
+  } catch (error) {
+    toast(error.message);
+    button.disabled = false;
+    button.textContent = 'Push and send replies';
+  }
+}
+
+function reviewHistory(run) {
+  const last = run.review?.history?.at(-1);
+  const working = run.review?.status === 'working';
+  const watching = run.pr?.status === 'open';
+  if (!last && !watching) return '';
+  const counts = last ? ['replied', 'resolved', 'failed'].map((status) => [status, last.results.filter((result) => result.status === status).length]).filter(([, n]) => n).map(([status, n]) => `${n} ${status}`).join(', ') : '';
+  return `<div class="review-history">${last ? `Review round ${last.round} sent by ${esc(last.by)}${counts ? `: ${counts}` : ''}. ` : ''}${watching && !working ? `Watching for new comments. <button class="link" data-action="check-comments" data-run="${run.id}">Check now</button>` : ''}</div>`;
+}
+
 function gateBody(run) {
   const gate = run.gate;
   const failed = failedChecks(run);
@@ -846,6 +978,7 @@ function renderGatePanel() {
 
 function closePanel() {
   ui.pickingRepo = null;
+  ui.review = null;
   const gateCard = ui.gate ? document.querySelector(`[data-action="open-gate"][data-run="${ui.gate}"]`) : null;
   ui.gate = null;
   ui.shown['panel-foot'] = null;
@@ -907,7 +1040,7 @@ function renderWorking(runs) {
       const phases = (run.phases ?? []).filter((phase) => phase !== 'done');
       const index = Math.max(0, phases.indexOf(run.phase));
       return `<div class="card clickable" data-action="toggle" data-run="${run.id}">
-        ${cardTop(run)}
+        ${cardTop(run, run.review?.status === 'working' ? `<span class="chip blue">PR comments, round ${run.review.round}</span>` : '')}
         <div class="progress"><div class="bar"><div class="fill" style="width:${Math.round(((index + 0.5) / phases.length) * 100)}%"></div></div>
         <div class="label"><span>${esc(STEP_NAMES[run.phase] ?? 'Getting started')}</span><span>${index + 1} of ${phases.length}</span></div></div>
         <div class="doing shimmer" data-doing="${run.id}"></div>
@@ -922,9 +1055,17 @@ function renderWorking(runs) {
 function renderNeeds(runs) {
   const asking = runs.filter((run) => run.status === 'needs-you');
   const halted = runs.filter((run) => ['stopped', 'failed'].includes(run.status));
-  show('needs', [asking.map((run) => [run.id, run.question, run.gate?.status]), stable(halted), [...ui.open]], () => {
+  show('needs', [asking.map((run) => [run.id, run.question, run.gate?.status, run.review?.status]), stable(halted), [...ui.open]], () => {
     if (!asking.length && !halted.length) return empty('Questions from the workers, and work that failed the board\'s checks, show up here.');
     return asking.map((run) => {
+      if (reviewReady(run)) {
+        return `<div class="card clickable" data-action="open-review" data-run="${run.id}">
+          ${cardTop(run, '<span class="chip blue">PR comments</span>')}
+          <div class="muted" style="font-size:12.5px;margin-top:2px">${esc(reviewCounts(run) || 'Replies drafted')}</div>
+          <ul class="feedback-list">${run.review.items.slice(0, 3).map((item) => `<li><b>${esc(item.author)}</b> ${esc(plainLine(item.body).slice(0, 120))}</li>`).join('')}</ul>
+          <button class="primary answer-button" data-action="open-review" data-run="${run.id}">Review replies</button>
+        </div>`;
+      }
       if (gateFailed(run)) {
         return `<div class="card gate-fail clickable" data-action="open-gate" data-run="${run.id}">
           ${cardTop(run, '<span class="chip red">Checks failed</span>')}
@@ -958,7 +1099,9 @@ function pullRequestChip(run) {
   if (run.qa?.status === 'draft') return '<span class="chip amber">No fix needed</span>';
   if (run.qa?.status === 'sent') return '<span class="chip green">Sent to QA</span>';
   const status = run.pr?.status;
-  if (status === 'open') return '';
+  if (status === 'open') return run.review?.status === 'working' ? '<span class="chip blue">Answering comments</span>' : '';
+  if (status === 'merged') return '<span class="chip green">Merged</span>';
+  if (status === 'closed') return '<span class="chip">Closed</span>';
   if (status === 'failed') return '<span class="chip red">No pull request</span>';
   if (status === 'no-changes') return '<span class="chip">No changes</span>';
   if (status) return '<span class="chip">Opening PR</span>';
@@ -970,7 +1113,7 @@ function pullRequestLine(run) {
   if (run.qa?.status === 'sent') return `<div class="qa-sent">Note posted on the ticket. With ${esc(run.qa.reviewer?.name)} in ${esc(run.qa.state)}.</div>`;
   const pr = run.pr;
   if (!pr) return '';
-  if (pr.status === 'open') {
+  if (['open', 'merged', 'closed'].includes(pr.status)) {
     const number = pr.url.match(/\/pull\/(\d+)/)?.[1];
     return `<a class="pr-link" href="${esc(pr.url)}" target="_blank" rel="noopener">Review PR${number ? ` #${number}` : ''}<span>into ${esc(pr.base)}</span></a>`;
   }
@@ -986,6 +1129,7 @@ function renderDone(runs) {
     return done.map((run) => `<div class="card clickable" data-action="toggle" data-run="${run.id}">
       ${cardTop(run, pullRequestChip(run))}
       ${pullRequestLine(run)}
+      ${reviewHistory(run)}
       ${run.gate?.checks ? `${rail(run)}<div class="rail-label"><span>${esc(gateSummary(run))}</span><span class="spacer"></span><button class="link" data-action="open-gate" data-run="${run.id}">Details</button></div>` : ''}
       <div class="meta"><code class="id">${esc(run.branch)}</code><span class="spacer"></span><span data-cost="${run.id}"></span></div>
       ${leadNote(run)}${details(run)}
@@ -1050,6 +1194,7 @@ function render() {
   fillLiveText(state.runs);
   renderAnswerPanel();
   renderGatePanel();
+  renderReviewPanel();
   loadLinearImages(document);
   alertWhenAway(state.runs);
 }
@@ -1181,6 +1326,15 @@ document.addEventListener('click', (event) => {
   if (action === 'open-answer') return openAnswer(run);
   if (action === 'open-qa') return openQa(run);
   if (action === 'open-gate') return openGate(run);
+  if (action === 'open-review') return openReview(run);
+  if (action === 'review-send') return sendReview(run, target);
+  if (action === 'review-revise') {
+    const note = $('review-note')?.value ?? '';
+    if (!note.trim()) return toast('Write what the worker should change first.');
+    closePanel();
+    return act(api('POST', `/api/runs/${run}/review-revise`, { note }), 'Sent back. The worker carries on.');
+  }
+  if (action === 'check-comments') return act(api('POST', `/api/runs/${run}/check-comments`).then((result) => { if (!result.woke) toast('No new comments.'); }), null);
   if (action === 'gate-send-back') {
     closePanel();
     return act(api('POST', `/api/runs/${run}/gate`, { choice: 'send-back' }), 'Sent back. The worker has the report');
@@ -1260,6 +1414,7 @@ document.addEventListener('change', (event) => {
 
 document.addEventListener('input', (event) => {
   if (event.target.dataset.draft) ui.drafts[event.target.dataset.draft] = event.target.value;
+  if (event.target.dataset.reviewRun) (ui.reviewDrafts[event.target.dataset.reviewRun] ??= {})[event.target.dataset.reviewKey] = event.target.value;
   if (event.target.id === 'search') {
     clearTimeout(loadTickets.timer);
     loadTickets.timer = setTimeout(loadTickets, 350);
@@ -1267,7 +1422,7 @@ document.addEventListener('input', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && (ui.viewing || ui.answering || ui.qa || ui.pickingRepo || ui.gate)) return closePanel();
+  if (event.key === 'Escape' && (ui.viewing || ui.answering || ui.qa || ui.pickingRepo || ui.gate || ui.review)) return closePanel();
   if (event.key === 'Enter' && !event.shiftKey && event.target.dataset?.draft) {
     event.preventDefault();
     sendAnswer(event.target.dataset.draft, ui.drafts[event.target.dataset.draft] ?? '');

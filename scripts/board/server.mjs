@@ -41,6 +41,7 @@ function readBody(request) {
 }
 
 const PARKED_CHECK_MS = 2 * 60_000;
+const PULL_REQUEST_CHECK_MS = 5 * 60_000;
 
 export async function checkParkedRuns({ board, key, only }) {
   const woke = [];
@@ -196,6 +197,9 @@ export function startBoardServer({ projectRoot, workspace = dirname(projectRoot)
     'POST /api/runs/:id/gate': ({ id, body }) => board.decideGate(id, body?.choice),
     'POST /api/runs/:id/answer': ({ body, id }) => board.answer(id, body.answer),
     'POST /api/runs/:id/skip-tests': ({ body, id }) => board.skipTests(id, body?.files),
+    'POST /api/runs/:id/review-send': ({ body, id }) => board.sendReview(id, { replies: body?.replies ?? {} }),
+    'POST /api/runs/:id/review-revise': ({ body, id }) => board.reviseReview(id, body?.note),
+    'POST /api/runs/:id/check-comments': async ({ id }) => ({ woke: (await board.checkPullRequests({ only: id })).length > 0 }),
     'POST /api/runs/:id/stop': ({ id }) => board.stop(id),
     'POST /api/runs/:id/resume': ({ id }) => board.resume(id),
     'POST /api/runs/:id/dismiss': ({ id, body }) => board.dismiss(id, { releaseWaiting: body?.releaseWaiting === true }),
@@ -237,9 +241,14 @@ export function startBoardServer({ projectRoot, workspace = dirname(projectRoot)
     if (key) checkParkedRuns({ board, key }).catch(() => {});
   }, PARKED_CHECK_MS);
   watcher.unref();
+  const pullRequestWatcher = setInterval(() => {
+    board.checkPullRequests().catch(() => {});
+  }, PULL_REQUEST_CHECK_MS);
+  pullRequestWatcher.unref();
 
   const stop = () => {
     clearInterval(watcher);
+    clearInterval(pullRequestWatcher);
     board.stopAll();
     server.close();
   };
